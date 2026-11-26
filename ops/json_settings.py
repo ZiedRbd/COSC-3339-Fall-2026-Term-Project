@@ -34,6 +34,7 @@ Checker = Callable[[Any], str | None]
 
 def whole_number(lowest: int, highest: int) -> Checker:
     def check(value: Any) -> str | None:
+        # type() and not isinstance(): to Python, true and false are whole numbers too, and here they are not
         if type(value) is not int or not lowest <= value <= highest:
             return f"must be a whole number from {lowest} to {highest}"
     return check
@@ -176,6 +177,7 @@ def problems_in(settings: Any) -> list[str]:
     for section in settings:
         if section not in EXPECTED:
             problems.append(f'there is a section nobody reads: "{section}". Check its spelling.')
+    # Two settings are only compared once every value is known to be the right kind
     if not problems:
         for (low_section, low_name), (high_section, high_name) in NOT_ABOVE:
             if settings[low_section][low_name] > settings[high_section][high_name]:
