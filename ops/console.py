@@ -5,12 +5,15 @@ content is a small piece of HTML this module returns, and the page asks
 for it without leaving. The rules themselves live in ops/removal.py and
 ops/overrides.py: the functions here only show them and call them.
 """
+from collections.abc import Callable
 from functools import wraps
+from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
-from django.http import Http404, HttpResponse
+from django.db.models import Count, Q, QuerySet
+from django.forms import Form
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -21,6 +24,7 @@ from .console_forms import BuildingForm, ServiceForm, TeamForm, UserForm, full_n
 from .json_settings import SETTINGS
 from .lifecycle import STATUS_LABELS
 from .models import Building, EscalationTier, Incident, Service, Team, TeamMember, User
+from .outcome import Outcome
 from .overrides import HELD, override, override_warnings, possible_solvers
 from .removal import (appoint_lead, holdings, leave_team, move_services, remove_building, remove_service,
                       remove_team, remove_ticket, remove_user, replace_in_tier, restore_building, restore_service,
@@ -34,19 +38,19 @@ NEWEST_TICKETS = SETTINGS["administrator_console"]["newest_tickets_shown"]
 UNFINISHED = ("open",) + HELD
 
 
-def admin_only(view):
+def admin_only(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
     """The console does not exist for anyone who is not an administrator."""
     @login_required
     @never_cache
     @wraps(view)
-    def guarded(request, *args, **kwargs):
+    def guarded(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         if not is_admin(request.user):
             raise Http404
         return view(request, *args, **kwargs)
     return guarded
 
 
-def _finished(request, *sentences):
+def _finished(request: HttpRequest, *sentences: str) -> HttpResponse:
     """The dialog's work is done: the sentences show on the page once it has loaded again."""
     for sentence in sentences:
         messages.success(request, sentence)
@@ -55,15 +59,15 @@ def _finished(request, *sentences):
     return response
 
 
-def _form_dialog(request, form, title, submit):
+def _form_dialog(request: HttpRequest, form: Form, title: str, submit: str) -> HttpResponse:
     return render(request, "console/_form.html", {"form": form, "title": title, "submit": submit, "action": request.path})
 
 
-def _solvers():
+def _solvers() -> QuerySet[User]:
     return User.objects.filter(role="solver", is_active=True).order_by("first_name", "last_name", "pk")
 
 
-def _role_label(user, led_team_ids):
+def _role_label(user: User, led_team_ids: set[int]) -> str:
     if user.is_superuser:
         return "Administrator"
     if user.role == "solver" and user.pk in led_team_ids:
@@ -75,7 +79,7 @@ def _role_label(user, led_team_ids):
 
 
 @admin_only
-def console(request):
+def console(request: HttpRequest) -> HttpResponse:
     leads = set(Team.objects.filter(is_active=True, lead__isnull=False).values_list("lead_id", flat=True))
     users = [
         {"user": user, "role": _role_label(user, leads),
@@ -119,7 +123,7 @@ def console(request):
 
 
 @admin_only
-def user_add(request):
+def user_add(request: HttpRequest) -> HttpResponse:
     form = UserForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
@@ -128,7 +132,7 @@ def user_add(request):
 
 
 @admin_only
-def user_edit(request, pk):
+def user_edit(request: HttpRequest, pk: int) -> HttpResponse:
     user = get_object_or_404(User, pk=pk, is_active=True)
     form = UserForm(request.POST or None, user=user)
     if request.method == "POST" and form.is_valid():
@@ -137,7 +141,7 @@ def user_edit(request, pk):
     return _form_dialog(request, form, f"Edit {full_name(user)}", "Save changes")
 
 
-def _handover_step(request, user, by):
+def _handover_step(request: HttpRequest, user: User, by: User) -> Outcome | None:
     """One hand-over in the dialog: shifts to the rest of a team, a new lead, or a new person in a tier."""
     step = request.POST.get("step")
     if step == "shifts":
@@ -153,7 +157,7 @@ def _handover_step(request, user, by):
     return None
 
 
-def _handover_dialog(request, user, team, outcome):
+def _handover_dialog(request: HttpRequest, user: User, team: Team | None, outcome: Outcome | None) -> HttpResponse:
     """What this person still holds, each with a way to hand it over, and the last step once nothing is left."""
     held = holdings(user, team)
     leads_this_team = team is not None and team.lead_id == user.pk
@@ -166,7 +170,7 @@ def _handover_dialog(request, user, team, outcome):
         # A lead keeps the tickets of the team they lead when they come off it
         tickets = tickets.none() if leads_this_team else tickets.filter(assigned_team=team)
 
-    def teammates(of_team):
+    def teammates(of_team: Team) -> list[User]:
         on_team = set(TeamMember.objects.filter(team=of_team).values_list("user_id", flat=True))
         return [person for person in everyone if person.pk in on_team]
 
@@ -182,7 +186,7 @@ def _handover_dialog(request, user, team, outcome):
 
 
 @admin_only
-def user_remove(request, pk):
+def user_remove(request: HttpRequest, pk: int) -> HttpResponse:
     user = get_object_or_404(User, pk=pk, is_active=True)
     if user.pk == request.user.pk:
         return render(request, "console/_confirm.html", {
@@ -205,7 +209,7 @@ def user_remove(request, pk):
 
 
 @admin_only
-def team_add(request):
+def team_add(request: HttpRequest) -> HttpResponse:
     form = TeamForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         team = Team.objects.create(name=form.cleaned_data["name"], description=form.cleaned_data["description"],
@@ -217,7 +221,7 @@ def team_add(request):
 
 
 @admin_only
-def team_edit(request, pk):
+def team_edit(request: HttpRequest, pk: int) -> HttpResponse:
     team = get_object_or_404(Team, pk=pk, is_active=True)
     form = TeamForm(request.POST or None, team=team)
     if request.method == "POST" and form.is_valid():
@@ -228,7 +232,7 @@ def team_edit(request, pk):
 
 
 @admin_only
-def team_members(request, pk):
+def team_members(request: HttpRequest, pk: int) -> HttpResponse:
     """Who is on the team and who leads it. A removed team can get a new lead here, which it needs before it is restored."""
     team = get_object_or_404(Team.objects.select_related("lead"), pk=pk)
     outcome = None
@@ -250,7 +254,7 @@ def team_members(request, pk):
 
 
 @admin_only
-def team_leave(request, pk, user_pk):
+def team_leave(request: HttpRequest, pk: int, user_pk: int) -> HttpResponse:
     """A solver comes off one team, after handing over what they hold on it."""
     team = get_object_or_404(Team, pk=pk)
     user = get_object_or_404(User, pk=user_pk)
@@ -266,7 +270,7 @@ def team_leave(request, pk, user_pk):
 
 
 @admin_only
-def team_remove(request, pk):
+def team_remove(request: HttpRequest, pk: int) -> HttpResponse:
     team = get_object_or_404(Team, pk=pk, is_active=True)
     outcome = None
     if request.method == "POST":
@@ -290,7 +294,7 @@ def team_remove(request, pk):
 
 
 @admin_only
-def service_add(request):
+def service_add(request: HttpRequest) -> HttpResponse:
     form = ServiceForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         service = form.save()
@@ -299,7 +303,7 @@ def service_add(request):
 
 
 @admin_only
-def service_edit(request, pk):
+def service_edit(request: HttpRequest, pk: int) -> HttpResponse:
     service = get_object_or_404(Service, pk=pk, is_active=True)
     form = ServiceForm(request.POST or None, service=service)
     if request.method == "POST" and form.is_valid():
@@ -309,7 +313,7 @@ def service_edit(request, pk):
 
 
 @admin_only
-def building_add(request):
+def building_add(request: HttpRequest) -> HttpResponse:
     form = BuildingForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         building = form.save()
@@ -318,7 +322,7 @@ def building_add(request):
 
 
 @admin_only
-def building_edit(request, pk):
+def building_edit(request: HttpRequest, pk: int) -> HttpResponse:
     building = get_object_or_404(Building, pk=pk, is_active=True)
     form = BuildingForm(request.POST or None, building=building)
     if request.method == "POST" and form.is_valid():
@@ -327,7 +331,8 @@ def building_edit(request, pk):
     return _form_dialog(request, form, f"Edit {building.name}", "Save changes")
 
 
-def _confirm_removal(request, title, consequences, rule, submit, needs_reason=False):
+def _confirm_removal(request: HttpRequest, title: str, consequences: list[str], rule: Callable[..., Outcome], submit: str,
+                     needs_reason: bool = False) -> HttpResponse:
     """A dialog that says what removing this thing means, and removes it when the administrator confirms."""
     refusals = []
     if request.method == "POST":
@@ -341,7 +346,7 @@ def _confirm_removal(request, title, consequences, rule, submit, needs_reason=Fa
 
 
 @admin_only
-def service_remove(request, pk):
+def service_remove(request: HttpRequest, pk: int) -> HttpResponse:
     service = get_object_or_404(Service, pk=pk, is_active=True)
     unfinished = Incident.objects.filter(service=service, is_deleted=False, status__in=UNFINISHED).count()
     consequences = ["Nobody can file a new ticket for it."]
@@ -354,7 +359,7 @@ def service_remove(request, pk):
 
 
 @admin_only
-def building_remove(request, pk):
+def building_remove(request: HttpRequest, pk: int) -> HttpResponse:
     building = get_object_or_404(Building, pk=pk, is_active=True)
     return _confirm_removal(
         request, f"Remove {building.name}",
@@ -367,7 +372,7 @@ def building_remove(request, pk):
 
 
 @admin_only
-def ticket_remove(request, pk):
+def ticket_remove(request: HttpRequest, pk: int) -> HttpResponse:
     incident = get_object_or_404(Incident.objects.select_related("assigned_to", "reported_by"), pk=pk, is_deleted=False)
     told = "Its reporter is told."
     if incident.assigned_to is not None and incident.status in HELD:
@@ -381,7 +386,7 @@ def ticket_remove(request, pk):
 
 @login_required
 @never_cache
-def ticket_override(request, pk):
+def ticket_override(request: HttpRequest, pk: int) -> HttpResponse:
     """
     The override dialog, for an administrator on any ticket and for a
     lead on the tickets of their own teams. Choices that step over a
@@ -427,7 +432,7 @@ RESTORE = {
 
 @admin_only
 @require_POST
-def restore(request, kind, pk):
+def restore(request: HttpRequest, kind: str, pk: int) -> HttpResponse:
     if kind not in RESTORE:
         raise Http404
     model, rule = RESTORE[kind]
