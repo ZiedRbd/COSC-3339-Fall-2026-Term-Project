@@ -13,7 +13,9 @@ message that names the setting and says what it must be. Nothing in the
 file is secret: passwords and keys stay in .env.
 """
 import json
+from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Any
 from zoneinfo import available_timezones
 
 from django.core.exceptions import ImproperlyConfigured
@@ -23,42 +25,44 @@ SETTINGS_FILE = Path(__file__).resolve().parent.parent / "config" / "settings.js
 SEVERITIES = ("low", "medium", "high", "critical")
 # What Pillow calls each picture format the site can store, and how the format is written in a sentence
 PICTURE_FORMAT_NAMES = {"JPEG": "JPEG", "PNG": "PNG", "WEBP": "WebP"}
+# A check of one setting: it takes the value and returns the sentence saying what is wrong, or None
+Checker = Callable[[Any], str | None]
 
 
 # ── What one setting must be. Each returns the sentence saying so, or None when the value is right. ──
 
 
-def whole_number(lowest, highest):
-    def check(value):
+def whole_number(lowest: int, highest: int) -> Checker:
+    def check(value: Any) -> str | None:
         if type(value) is not int or not lowest <= value <= highest:
             return f"must be a whole number from {lowest} to {highest}"
     return check
 
 
-def number(lowest, highest):
-    def check(value):
+def number(lowest: float, highest: float) -> Checker:
+    def check(value: Any) -> str | None:
         if type(value) not in (int, float) or not lowest <= value <= highest:
             return f"must be a number from {lowest} to {highest}"
     return check
 
 
-def yes_or_no(value):
+def yes_or_no(value: Any) -> str | None:
     if type(value) is not bool:
         return "must be true or false"
 
 
-def text(value):
+def text(value: Any) -> str | None:
     if type(value) is not str or not value.strip():
         return "must be text that is not empty"
 
 
-def list_of_words(value):
+def list_of_words(value: Any) -> str | None:
     if type(value) is not list or not all(type(word) is str and word for word in value):
         return "must be a list of words"
 
 
-def one_for_each_severity(check_one):
-    def check(value):
+def one_for_each_severity(check_one: Checker) -> Checker:
+    def check(value: Any) -> str | None:
         if type(value) is not dict or set(value) != set(SEVERITIES):
             return f"must have exactly these four: {', '.join(SEVERITIES)}"
         for severity in SEVERITIES:
@@ -68,13 +72,13 @@ def one_for_each_severity(check_one):
     return check
 
 
-def picture_formats(value):
+def picture_formats(value: Any) -> str | None:
     known = ", ".join(PICTURE_FORMAT_NAMES)
     if type(value) is not list or not value or not set(value) <= set(PICTURE_FORMAT_NAMES):
         return f"must be a list with at least one of: {known}"
 
 
-def time_zone(value):
+def time_zone(value: Any) -> str | None:
     if value not in available_timezones():
         return "must be a time zone name such as America/Chicago"
 
@@ -149,7 +153,7 @@ NOT_ABOVE = [
 ]
 
 
-def problems_in(settings):
+def problems_in(settings: Any) -> list[str]:
     """Every sentence saying what is wrong with these settings. Empty when they are all right."""
     if type(settings) is not dict:
         return ["the file must hold one object with a section for each group of settings"]
@@ -179,7 +183,7 @@ def problems_in(settings):
     return problems
 
 
-def load(path=SETTINGS_FILE):
+def load(path: Path | str = SETTINGS_FILE) -> dict[str, Any]:
     """Read and check a settings file. Returns the settings, or refuses with everything that is wrong."""
     try:
         settings = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -197,18 +201,18 @@ def load(path=SETTINGS_FILE):
 SETTINGS = load()
 
 
-def one_of(names):
+def one_of(names: Iterable[str]) -> str:
     """ "JPEG", "JPEG or PNG", "JPEG, PNG or WebP". """
     names = list(names)
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
 
 
-def picture_format_names():
+def picture_format_names() -> str:
     """The accepted profile picture formats as they are written in a sentence."""
     return one_of(PICTURE_FORMAT_NAMES[name] for name in SETTINGS["accounts"]["profile_picture_formats"])
 
 
-def password_rules():
+def password_rules() -> list[str]:
     """What a password needs, as short phrases in the order the register page lists them."""
     accounts = SETTINGS["accounts"]
     wanted = [
@@ -220,7 +224,7 @@ def password_rules():
     return [phrase for needed, phrase in wanted if needed]
 
 
-def password_rules_sentence():
+def password_rules_sentence() -> str:
     """One sentence for a form: "At least 8 characters, with an uppercase letter, ... and a symbol." """
     sentence = f"At least {SETTINGS['accounts']['password_min_characters']} characters"
     phrases = password_rules()
