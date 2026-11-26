@@ -1,9 +1,10 @@
 from datetime import date, datetime, time, timedelta
+from typing import Any
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.utils import timezone
 
-from ops.models import Shift, Team, TeamMember
+from ops.models import Shift, Team, TeamMember, User
 from ops.scheduling import assign_waiting, validate_secondary
 
 
@@ -24,7 +25,7 @@ from ops.scheduling import assign_waiting, validate_secondary
 class Command(BaseCommand):
     help = "Seed 24/7 on-call shifts for every team: one week, or to the end of the day given with --until"
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--short-team", default="",
                             help="Optional team whose schedule ends at midnight tonight")
         parser.add_argument("--offset", type=int, default=0,
@@ -32,7 +33,8 @@ class Command(BaseCommand):
         parser.add_argument("--until", default="",
                             help="Cover every team to the end of this day, written YYYY-MM-DD, instead of one week")
 
-    def next_free(self, solvers, i, team, starts_at, ends_at, previous):
+    def next_free(self, solvers: list[User], i: int, team: Team, starts_at: datetime, ends_at: datetime,
+                  previous: User | None) -> int:
         """
         The position in the rotation of the next person who can take this
         block: not the one who just finished the block before it, and not
@@ -52,7 +54,7 @@ class Command(BaseCommand):
                 f"so the rotation's choice takes it"))
         return i
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         now = timezone.now()
         local_now = timezone.localtime(now)
         # The first block is the one running right now, so coverage starts
