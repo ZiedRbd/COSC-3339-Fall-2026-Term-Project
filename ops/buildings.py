@@ -19,7 +19,7 @@ def normalize(text: str | None) -> str:
     """
     # Split every accented letter into the plain letter and its accent mark, then drop the marks
     text = unicodedata.normalize("NFKD", (text or "").casefold())
-    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    text = "".join(character for character in text if not unicodedata.combining(character))
     # Anything that is not a letter or a digit, in any alphabet, becomes one space
     return re.sub(r"[\W_]+", " ", text).strip()
 
@@ -27,7 +27,7 @@ def normalize(text: str | None) -> str:
 def names_of(building: Building) -> list[str]:
     """The building's name and each of its short names, normalized."""
     names = [building.name] + (building.aliases or "").split(",")
-    return [name for name in (normalize(n) for n in names) if name]
+    return [name for name in (normalize(raw_name) for raw_name in names) if name]
 
 
 def matches(query: str | None, building: Building) -> bool:
@@ -66,25 +66,25 @@ def search(query: str | None, buildings: Iterable[Building]) -> list[Building]:
     then names that begin with the text, then the rest, alphabetical
     inside each group. Nothing typed offers every building.
     """
-    found = [b for b in buildings if matches(query, b)]
-    return sorted(found, key=lambda b: (closeness(query, b), normalize(b.name)))
+    matching = [building for building in buildings if matches(query, building)]
+    return sorted(matching, key=lambda building: (closeness(query, building), normalize(building.name)))
 
 
 def _is_detail(word: str) -> bool:
     """A word that says where inside a building: "lobby", "3rd", "214", or a wing's letter."""
-    return word in DETAIL_WORDS or len(word) == 1 or any(ch.isdigit() for ch in word)
+    return word in DETAIL_WORDS or len(word) == 1 or any(character.isdigit() for character in word)
 
 
 def _without(words: list[str], name_words: list[str]) -> list[str]:
     """The words left once every run of name_words is taken out of words."""
-    left, position, length = [], 0, len(name_words)
+    words_left, position, length = [], 0, len(name_words)
     while position < len(words):
         if words[position:position + length] == name_words:
             position += length
         else:
-            left.append(words[position])
+            words_left.append(words[position])
             position += 1
-    return left
+    return words_left
 
 
 def name_found_in(typed_words: list[str], building: Building) -> str | None:
@@ -97,8 +97,8 @@ def name_found_in(typed_words: list[str], building: Building) -> str | None:
     """
     longest = None
     for name in names_of(building):
-        left = _without(typed_words, name.split())
-        if len(left) < len(typed_words) and all(_is_detail(word) for word in left):
+        words_left = _without(typed_words, name.split())
+        if len(words_left) < len(typed_words) and all(_is_detail(word) for word in words_left):
             if longest is None or len(name) > len(longest):
                 longest = name
     return longest
@@ -120,12 +120,14 @@ def best_match(text: str | None, buildings: Iterable[Building]) -> Building | No
     typed_words = normalize(text).split()
     if not typed_words:
         return None
-    named = [(building, name) for building in buildings
-             for name in [name_found_in(typed_words, building)] if name is not None]
-    if not named:
+    # Each building the text names, with the name it was found by. The one-item list is a way
+    # to call name_found_in once for a building and use its answer twice.
+    named_buildings = [(building, name) for building in buildings
+                       for name in [name_found_in(typed_words, building)] if name is not None]
+    if not named_buildings:
         return None
-    best, best_name = max(named, key=lambda pair: len(pair[1]))
-    for building, name in named:
+    best, best_name = max(named_buildings, key=lambda pair: len(pair[1]))
+    for building, name in named_buildings:
         if building is best:
             continue
         if name == best_name or f" {name} " not in f" {best_name} ":
