@@ -53,6 +53,7 @@ def possible_solvers(incident: Incident) -> list[User]:
 
 
 def _same_person(one: User | None, other: User | None) -> bool:
+    """True when both are the same user, or both are nobody."""
     return (one.pk if one is not None else None) == (other.pk if other is not None else None)
 
 
@@ -97,17 +98,18 @@ def _where_it_leads(incident: Incident, new_status: str | None,
 
 def _what_changed(old_status: str, new_status: str, old_holder: User | None, new_holder: User | None) -> str:
     """One sentence, with no full stop, for what an override did: the status, the holder, or both."""
-    parts = []
+    changes = []
     if new_status != old_status:
-        parts.append(f"status changed from {STATUS_LABELS[old_status]} to {STATUS_LABELS[new_status]}")
+        changes.append(f"status changed from {STATUS_LABELS[old_status]} to {STATUS_LABELS[new_status]}")
     if not _same_person(old_holder, new_holder):
         if old_holder is None:
-            parts.append(f"assigned to {_full_name(new_holder)}")
+            changes.append(f"assigned to {_full_name(new_holder)}")
         elif new_holder is None:
-            parts.append(f"taken from {_full_name(old_holder)}")
+            changes.append(f"taken from {_full_name(old_holder)}")
         else:
-            parts.append(f"reassigned from {_full_name(old_holder)} to {_full_name(new_holder)}")
-    sentence = " and ".join(parts)
+            changes.append(f"reassigned from {_full_name(old_holder)} to {_full_name(new_holder)}")
+    sentence = " and ".join(changes)
+    # Only the first letter becomes a capital. capitalize() would also turn the names to lower case.
     return sentence[:1].upper() + sentence[1:]
 
 
@@ -139,7 +141,8 @@ def override_warnings(incident: Incident, new_status: str | None = None,
         sentences.append(f"{_full_name(old_holder)} holds this ticket and will lose it.")
     if status == "open":
         on_call = on_call_solvers(team) if team is not None else []
-        # The queue counts tickets after this one is let go, so its old holder has one fewer
+        # The queue counts tickets after this one is let go, so its old holder has one fewer.
+        # The part in brackets is True or False, and Python subtracts True as 1 and False as 0.
         with_room = [solver for solver in on_call
                      if active_ticket_count(solver) - (lets_go and solver == old_holder) < MAX_ACTIVE_TICKETS]
         if team is None:
@@ -230,11 +233,11 @@ def override(incident: Incident, by: User, reason: str | None, new_status: str |
             _start_clock(incident, timezone.now())
         incident.save()
 
-    what = _what_changed(old_status, status, old_holder, holder)
-    log_event(incident, by, "override", f"{what}. Reason: {reason}",
+    what_changed = _what_changed(old_status, status, old_holder, holder)
+    log_event(incident, by, "override", f"{what_changed}. Reason: {reason}",
               old_status=old_status if status_changes else "", new_status=status if status_changes else "",
               old_assignee=old_holder if holder_changes else None, new_assignee=holder if holder_changes else None)
-    _tell_everyone(incident, by, reason, what, old_status, status, old_holder, holder, team)
+    _tell_everyone(incident, by, reason, what_changed, old_status, status, old_holder, holder, team)
 
     if status == "open":
         # The queue decides who gets it next, exactly as when a ticket is reopened
@@ -242,10 +245,10 @@ def override(incident: Incident, by: User, reason: str | None, new_status: str |
     if old_holder is not None and old_status in HELD and (holder_changes or status not in HELD):
         # The solver who let go has room again for a ticket that was waiting, on any team they cover
         assign_all_waiting()
-    return done(f"Ticket #{incident.pk} was overridden. {what}.")
+    return done(f"Ticket #{incident.pk} was overridden. {what_changed}.")
 
 
-def _tell_everyone(incident: Incident, by: User, reason: str, what: str, old_status: str, status: str,
+def _tell_everyone(incident: Incident, by: User, reason: str, what_changed: str, old_status: str, status: str,
                    old_holder: User | None, holder: User | None, team: Team | None) -> None:
     """
     One notification each, at most, for the people an override concerns:
@@ -287,4 +290,4 @@ def _tell_everyone(incident: Incident, by: User, reason: str, what: str, old_sta
         who = "an administrator" if is_admin(by) else "the team lead"
         tell(incident.reported_by, f"Your ticket #{incident.pk}, {incident.title}, {moved} by {who}. {why}")
     if team is not None and is_admin(by):
-        tell(team.lead, f"{label} was overridden by an administrator: {what[:1].lower() + what[1:]}. {why}")
+        tell(team.lead, f"{label} was overridden by an administrator: {what_changed[:1].lower() + what_changed[1:]}. {why}")
