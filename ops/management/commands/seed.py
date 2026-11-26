@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.core.management.base import BaseCommand
 
 from ops.buildings import best_match
@@ -19,7 +21,7 @@ PASSWORD = "Demo!Pass1"
 class Command(BaseCommand):
     help = "Load demo teams, services, users (6 reporters + 10 solvers), and incidents"
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         teams = {}
         for name, desc in [
             ("Plumbing", "Water, drains, restrooms, and leaks"),
@@ -51,7 +53,7 @@ class Command(BaseCommand):
                 }
             )
 
-        def make_user(email, first, last, role, team=None):
+        def make_user(email: str, first: str, last: str, role: str, team: str | None = None) -> User:
             user = User.objects.filter(email=email).first()
             if not user:
                 user = User.objects.create_user(
@@ -144,7 +146,7 @@ class Command(BaseCommand):
         # The campus list arrives with the migrations; each ticket points at one of its buildings
         campus = list(Building.objects.filter(is_active=True))
 
-        def path_to(target):
+        def path_to(target: str) -> list[str]:
             """The ordered list of statuses to reach target from open."""
             order = ["open", "assigned", "in_progress", "resolved", "closed"]
             return order[1:order.index(target) + 1]
