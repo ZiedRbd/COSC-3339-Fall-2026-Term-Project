@@ -23,9 +23,9 @@ from django.utils import timezone
 
 from .access import can_override, is_admin
 from .lifecycle import ALLOWED_TRANSITIONS, STATUS_LABELS
-from .models import Incident, User
+from .models import Incident, Team, User
 from .notifications import notify
-from .outcome import done, refused
+from .outcome import Outcome, done, refused
 from .scheduling import (MAX_ACTIVE_TICKETS, TAKE_IT, _full_name, _start_clock, _ticket_label, _tickets,
                          active_ticket_count,
                          assign_all_waiting, assign_now, on_call_solvers, release_to_queue, team_for)
@@ -38,7 +38,7 @@ FINISHED = ("resolved", "closed")
 USUAL_STEPS = {**ALLOWED_TRANSITIONS, "open": ["assigned"]}
 
 
-def possible_solvers(incident):
+def possible_solvers(incident: Incident) -> list[User]:
     """
     Who an override may give this ticket to: every active solver on the
     team the ticket goes to, and that team's lead, in name order. Being
@@ -52,11 +52,12 @@ def possible_solvers(incident):
                 .distinct().order_by("first_name", "last_name", "pk"))
 
 
-def _same_person(one, other):
+def _same_person(one: User | None, other: User | None) -> bool:
     return (one.pk if one is not None else None) == (other.pk if other is not None else None)
 
 
-def _where_it_leads(incident, new_status, new_solver):
+def _where_it_leads(incident: Incident, new_status: str | None,
+                    new_solver: User | None) -> tuple[str | None, User | None, str | None]:
     """
     The status and the holder a ticket would end with if these choices
     were applied, or the sentence saying why they cannot be combined.
@@ -94,7 +95,7 @@ def _where_it_leads(incident, new_status, new_solver):
     return status, holder, None
 
 
-def _what_changed(old_status, new_status, old_holder, new_holder):
+def _what_changed(old_status: str, new_status: str, old_holder: User | None, new_holder: User | None) -> str:
     """One sentence, with no full stop, for what an override did: the status, the holder, or both."""
     parts = []
     if new_status != old_status:
@@ -110,7 +111,8 @@ def _what_changed(old_status, new_status, old_holder, new_holder):
     return sentence[:1].upper() + sentence[1:]
 
 
-def override_warnings(incident, new_status=None, new_solver=None):
+def override_warnings(incident: Incident, new_status: str | None = None,
+                      new_solver: User | None = None) -> list[str]:
     """
     The rules these choices step over, as sentences to show before anyone
     confirms. Empty when there is nothing to warn about, and also when
@@ -170,7 +172,8 @@ def override_warnings(incident, new_status=None, new_solver=None):
 
 
 @transaction.atomic
-def override(incident, by, reason, new_status=None, new_solver=None):
+def override(incident: Incident, by: User, reason: str | None, new_status: str | None = None,
+             new_solver: User | None = None) -> Outcome:
     """
     Force a change on a ticket: a new status, a new solver, or both.
     Closing a ticket from any state is new_status="closed".
@@ -242,7 +245,8 @@ def override(incident, by, reason, new_status=None, new_solver=None):
     return done(f"Ticket #{incident.pk} was overridden. {what}.")
 
 
-def _tell_everyone(incident, by, reason, what, old_status, status, old_holder, holder, team):
+def _tell_everyone(incident: Incident, by: User, reason: str, what: str, old_status: str, status: str,
+                   old_holder: User | None, holder: User | None, team: Team | None) -> None:
     """
     One notification each, at most, for the people an override concerns:
     the solver who gets the ticket, the solver who had it, the reporter
@@ -256,7 +260,7 @@ def _tell_everyone(incident, by, reason, what, old_status, status, old_holder, h
     holder_changes = not _same_person(old_holder, holder)
     already_told = {by.pk}
 
-    def tell(person, message):
+    def tell(person: User | None, message: str) -> None:
         if person is not None and person.pk not in already_told:
             already_told.add(person.pk)
             notify(person, incident, "override", message)
