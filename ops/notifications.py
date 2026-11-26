@@ -39,14 +39,14 @@ def notify(user: User | None, incident: Incident | None, event: str, message: st
     if user is None or not user.is_active:
         return None
 
-    note = Notification.objects.create(user = user, incident=incident, event=event, message=message)
+    notification = Notification.objects.create(user = user, incident=incident, event=event, message=message)
     now = timezone.now()
     if not user.email or (_mail_paused_until and now < _mail_paused_until):
-        return note
+        return notification
     # The subject is built from the ticket number and a fixed label, never
     # from text a user typed, and differs per event so mail clients do not
     # fold the messages about one ticket into each other.
-    subject = f"CampusDesk ticket #{incident.pk}: {note.get_event_display()}" if incident else "CampusDesk"
+    subject = f"CampusDesk ticket #{incident.pk}: {notification.get_event_display()}" if incident else "CampusDesk"
     try:
         send_mail(
             subject=subject,
@@ -60,10 +60,10 @@ def notify(user: User | None, incident: Incident | None, event: str, message: st
         _mail_paused_until = now + MAIL_PAUSE
         logger.exception("Email to %s about %s failed. Email is paused for %s minutes.",
                          user.email, subject, MAIL_PAUSE.seconds // 60)
-        return note
-    note.emailed_at = timezone.now()
-    note.save(update_fields=["emailed_at"])
-    return note
+        return notification
+    notification.emailed_at = timezone.now()
+    notification.save(update_fields=["emailed_at"])
+    return notification
 
 def audit_report(user: User, incident: Incident, event: str, message: str) -> None:
     """user = auditor who reported"""
