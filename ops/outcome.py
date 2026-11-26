@@ -10,14 +10,14 @@ class Outcome:
     was done, or why it was refused, ready to show on a page.
     """
     ok: bool
-    messages: list = field(default_factory=list)
+    messages: list[str] = field(default_factory=list)
 
 
-def done(*messages):
+def done(*messages: str) -> Outcome:
     """The action happened, and these sentences say what was done."""
     return Outcome(True, list(messages))
 
 
-def refused(*messages):
+def refused(*messages: str) -> Outcome:
     """The action did not happen, and these sentences say why."""
     return Outcome(False, list(messages))
