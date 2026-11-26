@@ -1,10 +1,13 @@
+from datetime import datetime
+from typing import Any
 from uuid import uuid4
 
 from django import forms
+from django.core.files.uploadedfile import UploadedFile
 from django.utils import timezone
 
 from .json_settings import SETTINGS, SEVERITIES, picture_format_names
-from .models import Building, EscalationTier, Service, Shift, User
+from .models import Building, EscalationTier, Service, Shift, Team, User
 
 ACCOUNTS = SETTINGS["accounts"]
 TICKETS = SETTINGS["tickets"]
@@ -37,7 +40,7 @@ class RegisterForm(forms.Form):
 
     # Django calls clean_<field> automatically while validating that field.
     # All failing rules are reported together rather than one at a time.
-    def clean_password(self):
+    def clean_password(self) -> str:
         pw_errors = []
         pw = self.cleaned_data.get("password", "")
 
@@ -57,7 +60,7 @@ class RegisterForm(forms.Form):
 
     # Runs after every field has been cleaned. Compares the two passwords
     # only if both survived their own validation.
-    def clean(self):
+    def clean(self) -> dict[str, Any]:
         data = super().clean()
         pw, pw2 = data.get("password"), data.get("password2")
         if pw and pw2 and pw != pw2:
@@ -66,7 +69,7 @@ class RegisterForm(forms.Form):
 
     # Emails are stored lowercase so the same address cannot register twice
     # with different capitalization.
-    def clean_email(self):
+    def clean_email(self) -> str:
         email = self.cleaned_data["email"].lower()
         if User.objects.filter(email=email).exists():
             raise forms.ValidationError("This email is already registered")
@@ -122,7 +125,8 @@ class IncidentForm(forms.Form):
         ],
     )
 
-    def __init__(self, *args, keep=None, keep_building=None, **kwargs):
+    def __init__(self, *args: Any, keep: Service | None = None, keep_building: Building | None = None,
+                 **kwargs: Any) -> None:
         """
         `keep` and `keep_building` are the service and the building of the
         ticket being edited. They stay valid choices after they are removed,
@@ -144,12 +148,12 @@ class DateAndHourWidget(forms.MultiWidget):
     A date picker next to a 24-hour clock dropdown (00:00 to 23:00), so a
     shift time reads 16:00 and never 4:00 PM. Posts as name_0 and name_1.
     """
-    def __init__(self, attrs=None):
+    def __init__(self, attrs: dict[str, Any] | None = None) -> None:
         hours = [(f"{h:02d}:00", f"{h:02d}:00") for h in range(24)]
         super().__init__([forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
                           forms.Select(choices=hours)], attrs)
 
-    def decompress(self, value):
+    def decompress(self, value: datetime | None) -> list[Any]:
         """Split a stored instant into the local date and HH:MM the two inputs show."""
         if value:
             local = timezone.localtime(value)
@@ -174,7 +178,7 @@ class ShiftForm(forms.ModelForm):
         help_texts = {"on_call_role": "Primary is required around the clock. Secondary is optional "
                                       f"and takes tickets once the primary holds {TICKETS['max_tickets_a_solver_can_hold']}."}
 
-    def __init__(self, team, *args, **kwargs):
+    def __init__(self, team: Team, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         # Left out, a shift is primary. An existing shift keeps its role.
         self.fields["on_call_role"].required = False
@@ -183,10 +187,10 @@ class ShiftForm(forms.ModelForm):
             teammember__team=team, role="solver", is_active=True).order_by("first_name", "last_name")
         self.fields["solver"].label_from_instance = lambda u: f"{u.first_name} {u.last_name}"
 
-    def clean_on_call_role(self):
+    def clean_on_call_role(self) -> str:
         return self.cleaned_data.get("on_call_role") or "primary"
 
-    def clean(self):
+    def clean(self) -> dict[str, Any]:
         data = super().clean()
         starts_at, ends_at = data.get("starts_at"), data.get("ends_at")
         if not (starts_at and ends_at):
@@ -221,7 +225,7 @@ class AvatarForm(forms.ModelForm):
         model = User
         fields = ["avatar"]
 
-    def clean_avatar(self):
+    def clean_avatar(self) -> UploadedFile:
         picture = self.cleaned_data.get("avatar")
         if not picture or not hasattr(picture, "image"):
             raise forms.ValidationError("Choose a picture to upload")
@@ -258,7 +262,7 @@ class EscalationTierForm(forms.ModelForm):
         model = EscalationTier
         fields = ["wait_minutes"]
 
-    def __init__(self, team, *args, **kwargs):
+    def __init__(self, team: Team, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         tier = self.instance
         # Let the server, not the browser, explain why -2 is refused
@@ -288,14 +292,14 @@ class EscalationTierForm(forms.ModelForm):
         self.fields["target"].choices = choices
         self.fields["target"].error_messages["invalid_choice"] = TARGET_ERROR
 
-    def clean_wait_minutes(self):
+    def clean_wait_minutes(self) -> int:
         # "1_0", "+5" and "5.0" all read as numbers to Python. Only plain digits are a whole number here.
         typed = str(self.data.get(self.add_prefix("wait_minutes"), "")).strip()
         if not (typed.isascii() and typed.isdigit()):
             raise forms.ValidationError(WAIT_ERROR)
         return self.cleaned_data["wait_minutes"]
 
-    def save(self, commit=True):
+    def save(self, commit: bool = True) -> EscalationTier:
         tier = super().save(commit=False)
         target = self.cleaned_data.get("target")
         if target == "lead":
