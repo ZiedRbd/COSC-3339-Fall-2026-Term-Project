@@ -1,8 +1,12 @@
 """Values every template can use."""
+from typing import Any
+
+from django.http import HttpRequest
+
 from .json_settings import SETTINGS, picture_format_names
 
 
-def notifications(request):
+def notifications(request: HttpRequest) -> dict[str, Any]:
     """The signed-in user's unread notifications, newest first, for the bell in the nav."""
     if not request.user.is_authenticated:
         return {}
@@ -11,6 +15,6 @@ def notifications(request):
     return {"unread_count": unread.count(), "unread_notifications": unread[:SETTINGS["notifications"]["unread_shown_in_the_bell"]]}
 
 
-def site_settings(request):
+def site_settings(request: HttpRequest) -> dict[str, Any]:
     """The settings from config/settings.json, so a page shows the same limits the server enforces."""
     return {"site_settings": SETTINGS, "profile_picture_formats_in_words": picture_format_names()}
