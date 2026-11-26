@@ -6,7 +6,7 @@ from django.core.mail import send_mail
 from django.utils import timezone
 
 from .json_settings import SETTINGS
-from .models import Notification, User
+from .models import Incident, Notification, User
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +16,7 @@ MAIL_PAUSE = timedelta(minutes=SETTINGS["notifications"]["minutes_email_is_pause
 _mail_paused_until = None
 
 
-def pause_email(minutes):
+def pause_email(minutes: int) -> None:
     """
     Skip email in this process for this long. Notification rows are still
     written. The load test uses it so that measuring a page never sends
@@ -26,7 +26,7 @@ def pause_email(minutes):
     _mail_paused_until = timezone.now() + timedelta(minutes=minutes)
 
 
-def notify(user, incident, event, message):
+def notify(user: User | None, incident: Incident | None, event: str, message: str) -> Notification | None:
     """
     One row in the Notification table, which the bell counts, and the same
     words by email. The row is written first. A mail server that is down
@@ -65,7 +65,7 @@ def notify(user, incident, event, message):
     note.save(update_fields=["emailed_at"])
     return note
 
-def audit_report(user, incident, event, message):
+def audit_report(user: User, incident: Incident, event: str, message: str) -> None:
     """user = auditor who reported"""
     admins = User.objects.filter(is_superuser=True, is_active=True)
     for admin in admins:
