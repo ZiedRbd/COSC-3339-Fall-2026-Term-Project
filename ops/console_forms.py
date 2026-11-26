@@ -1,4 +1,6 @@
 """The forms the administrator console shows in its dialog."""
+from typing import Any
+
 from django import forms
 
 from .forms import RegisterForm
@@ -12,14 +14,14 @@ INPUT = {"class": "form-input"}
 ACCOUNTS = SETTINGS["accounts"]
 
 
-def full_name(user):
+def full_name(user: User) -> str:
     return f"{user.first_name} {user.last_name}".strip() or user.email
 
 
 class SolverChoiceField(forms.ModelChoiceField):
     """A dropdown of people, shown by their full name."""
 
-    def label_from_instance(self, user):
+    def label_from_instance(self, user: User) -> str:
         return full_name(user)
 
 
@@ -33,7 +35,7 @@ class UserForm(forms.Form):
     role = forms.ChoiceField(choices=ROLES, widget=forms.Select(attrs=INPUT))
     password = forms.CharField(required=False, widget=forms.PasswordInput(attrs={**INPUT, "autocomplete": "new-password"}))
 
-    def __init__(self, *args, user=None, **kwargs):
+    def __init__(self, *args: Any, user: User | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.user = user
         if user is None:
@@ -43,7 +45,7 @@ class UserForm(forms.Form):
             self.fields["password"].help_text = "Leave this empty to keep the current password."
             self.initial.update(first_name=user.first_name, last_name=user.last_name, email=user.email, role=user.role)
 
-    def clean_email(self):
+    def clean_email(self) -> str:
         email = self.cleaned_data["email"].lower()
         taken = User.objects.filter(email=email)
         if self.user is not None:
@@ -52,7 +54,7 @@ class UserForm(forms.Form):
             raise forms.ValidationError("This email is already registered")
         return email
 
-    def clean_password(self):
+    def clean_password(self) -> str:
         password = self.cleaned_data.get("password", "")
         if not password:
             if self.user is None:
@@ -63,7 +65,7 @@ class UserForm(forms.Form):
         # The same rules an account has when somebody registers
         return RegisterForm.clean_password(self)
 
-    def clean_role(self):
+    def clean_role(self) -> str:
         role = self.cleaned_data["role"]
         user = self.user
         if user is not None and user.role == "solver" and role != "solver":
@@ -75,7 +77,7 @@ class UserForm(forms.Form):
                 raise forms.ValidationError("This solver holds unfinished tickets. Reassign them first.")
         return role
 
-    def save(self):
+    def save(self) -> User:
         fields = {name: self.cleaned_data[name] for name in ("first_name", "last_name", "email", "role")}
         if self.user is None:
             return User.objects.create_user(username=fields["email"], password=self.cleaned_data["password"], **fields)
@@ -94,7 +96,7 @@ class TeamForm(forms.Form):
     description = forms.CharField(required=False, widget=forms.Textarea(attrs={**INPUT, "rows": 3}))
     lead = SolverChoiceField(queryset=User.objects.none(), empty_label="Choose a solver", widget=forms.Select(attrs=INPUT))
 
-    def __init__(self, *args, team=None, **kwargs):
+    def __init__(self, *args: Any, team: Team | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.team = team
         if team is None:
@@ -103,7 +105,7 @@ class TeamForm(forms.Form):
             del self.fields["lead"]
             self.initial.update(name=team.name, description=team.description)
 
-    def clean_name(self):
+    def clean_name(self) -> str:
         name = " ".join(self.cleaned_data["name"].split())
         same = Team.objects.filter(name__iexact=name)
         if self.team is not None:
@@ -123,7 +125,7 @@ class ServiceForm(forms.Form):
                                          widget=forms.Select(attrs=INPUT))
     criticality = forms.ChoiceField(choices=CRITICALITIES, initial="medium", widget=forms.Select(attrs=INPUT))
 
-    def __init__(self, *args, service=None, **kwargs):
+    def __init__(self, *args: Any, service: Service | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.service = service
         self.fields["owning_team"].queryset = Team.objects.filter(is_active=True).order_by("name")
@@ -131,7 +133,7 @@ class ServiceForm(forms.Form):
             self.initial.update(name=service.name, description=service.description,
                                 owning_team=service.owning_team_id, criticality=service.criticality)
 
-    def clean_name(self):
+    def clean_name(self) -> str:
         name = " ".join(self.cleaned_data["name"].split())
         same = Service.objects.filter(name__iexact=name, is_active=True)
         if self.service is not None:
@@ -140,7 +142,7 @@ class ServiceForm(forms.Form):
             raise forms.ValidationError("A service already has this name")
         return name
 
-    def clean_owning_team(self):
+    def clean_owning_team(self) -> Team:
         team = self.cleaned_data["owning_team"]
         service = self.service
         if service is not None and service.owning_team_id != team.pk:
@@ -151,7 +153,7 @@ class ServiceForm(forms.Form):
                     "team's services from the Teams tab.")
         return team
 
-    def save(self):
+    def save(self) -> Service:
         service = self.service or Service()
         # A team chosen here by hand is where the service belongs now, so a restored team does not take it back
         if service.owning_team_id != self.cleaned_data["owning_team"].pk:
@@ -170,13 +172,13 @@ class BuildingForm(forms.Form):
                               widget=forms.TextInput(attrs=INPUT))
     kind = forms.ChoiceField(choices=Building.KIND_CHOICES, widget=forms.Select(attrs=INPUT))
 
-    def __init__(self, *args, building=None, **kwargs):
+    def __init__(self, *args: Any, building: Building | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.building = building
         if building is not None:
             self.initial.update(name=building.name, aliases=building.aliases, kind=building.kind)
 
-    def clean_name(self):
+    def clean_name(self) -> str:
         name = " ".join(self.cleaned_data["name"].split())
         same = Building.objects.filter(name__iexact=name)
         if self.building is not None:
@@ -187,7 +189,7 @@ class BuildingForm(forms.Form):
             raise forms.ValidationError("A removed building has this name. Restore it from the Removed tab.")
         return name
 
-    def save(self):
+    def save(self) -> Building:
         building = self.building or Building()
         for name in ("name", "aliases", "kind"):
             setattr(building, name, self.cleaned_data[name])
