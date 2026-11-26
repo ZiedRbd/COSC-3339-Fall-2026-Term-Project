@@ -60,14 +60,17 @@ def _finished(request: HttpRequest, *sentences: str) -> HttpResponse:
 
 
 def _form_dialog(request: HttpRequest, form: Form, title: str, submit: str) -> HttpResponse:
+    """A dialog holding one form, with its title and the words on its button."""
     return render(request, "console/_form.html", {"form": form, "title": title, "submit": submit, "action": request.path})
 
 
 def _solvers() -> QuerySet[User]:
+    """Every active solver, in name order."""
     return User.objects.filter(role="solver", is_active=True).order_by("first_name", "last_name", "pk")
 
 
 def _role_label(user: User, led_team_ids: set[int]) -> str:
+    """What the Users tab calls this person: Administrator, Team lead, or their role."""
     if user.is_superuser:
         return "Administrator"
     if user.role == "solver" and user.pk in led_team_ids:
@@ -80,9 +83,14 @@ def _role_label(user: User, led_team_ids: set[int]) -> str:
 
 @admin_only
 def console(request: HttpRequest) -> HttpResponse:
-    leads = set(Team.objects.filter(is_active=True, lead__isnull=False).values_list("lead_id", flat=True))
+    """
+    The administrator console: one page with a tab for users, teams,
+    services, buildings, tickets and everything that was removed. Each
+    button opens a dialog on this same page, served by the views below.
+    """
+    lead_ids = set(Team.objects.filter(is_active=True, lead__isnull=False).values_list("lead_id", flat=True))
     users = [
-        {"user": user, "role": _role_label(user, leads),
+        {"user": user, "role": _role_label(user, lead_ids),
          "teams": [membership.team.name for membership in user.teammember_set.all() if membership.team.is_active]}
         for user in User.objects.filter(is_active=True).prefetch_related("teammember_set__team")
                         .order_by("first_name", "last_name", "pk")]
@@ -107,15 +115,17 @@ def console(request: HttpRequest) -> HttpResponse:
         "tickets": Incident.objects.filter(is_deleted=True).select_related("removed_by", "service").order_by("-removed_at"),
     }
     buildings = Building.objects.filter(is_active=True).order_by("name")
-    counts = {"users": len(users), "teams": len(teams), "services": len(services), "buildings": buildings.count(),
-              "tickets": every_ticket.count(), "removed": sum(rows.count() for rows in removed.values())}
-    wanted = request.GET.get("tab")
+    # The number shown on each tab
+    tab_counts = {"users": len(users), "teams": len(teams), "services": len(services),
+                  "buildings": buildings.count(), "tickets": every_ticket.count(),
+                  "removed": sum(removed_of_one_kind.count() for removed_of_one_kind in removed.values())}
+    wanted_tab = request.GET.get("tab")
     return render(request, "console/console.html", {
-        "tabs": [{"key": key, "label": label, "count": counts[key]} for key, label in TABS],
-        "open_tab": wanted if wanted in dict(TABS) else "users",
+        "tabs": [{"key": key, "label": label, "count": tab_counts[key]} for key, label in TABS],
+        "open_tab": wanted_tab if wanted_tab in dict(TABS) else "users",
         "users": users, "teams": teams, "services": services, "buildings": buildings, "tickets": tickets,
-        "ticket_total": counts["tickets"], "newest_tickets": NEWEST_TICKETS, "removed": removed,
-        "removed_total": counts["removed"],
+        "ticket_total": tab_counts["tickets"], "newest_tickets": NEWEST_TICKETS, "removed": removed,
+        "removed_total": tab_counts["removed"],
     })
 
 
@@ -124,6 +134,7 @@ def console(request: HttpRequest) -> HttpResponse:
 
 @admin_only
 def user_add(request: HttpRequest) -> HttpResponse:
+    """The dialog that adds a user."""
     form = UserForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
@@ -133,6 +144,7 @@ def user_add(request: HttpRequest) -> HttpResponse:
 
 @admin_only
 def user_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    """The dialog that changes a user's name, email, role or password."""
     user = get_object_or_404(User, pk=pk, is_active=True)
     form = UserForm(request.POST or None, user=user)
     if request.method == "POST" and form.is_valid():
@@ -187,6 +199,7 @@ def _handover_dialog(request: HttpRequest, user: User, team: Team | None, outcom
 
 @admin_only
 def user_remove(request: HttpRequest, pk: int) -> HttpResponse:
+    """The dialog that removes a user, once everything they hold has been handed over in it."""
     user = get_object_or_404(User, pk=pk, is_active=True)
     if user.pk == request.user.pk:
         return render(request, "console/_confirm.html", {
@@ -210,6 +223,7 @@ def user_remove(request: HttpRequest, pk: int) -> HttpResponse:
 
 @admin_only
 def team_add(request: HttpRequest) -> HttpResponse:
+    """The dialog that adds a team, with its lead and the default escalation policy."""
     form = TeamForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         team = Team.objects.create(name=form.cleaned_data["name"], description=form.cleaned_data["description"],
@@ -222,6 +236,7 @@ def team_add(request: HttpRequest) -> HttpResponse:
 
 @admin_only
 def team_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    """The dialog that changes a team's name and description."""
     team = get_object_or_404(Team, pk=pk, is_active=True)
     form = TeamForm(request.POST or None, team=team)
     if request.method == "POST" and form.is_valid():
@@ -271,6 +286,7 @@ def team_leave(request: HttpRequest, pk: int, user_pk: int) -> HttpResponse:
 
 @admin_only
 def team_remove(request: HttpRequest, pk: int) -> HttpResponse:
+    """The dialog that removes a team: first its services move to another team, then the team goes."""
     team = get_object_or_404(Team, pk=pk, is_active=True)
     outcome = None
     if request.method == "POST":
@@ -295,6 +311,7 @@ def team_remove(request: HttpRequest, pk: int) -> HttpResponse:
 
 @admin_only
 def service_add(request: HttpRequest) -> HttpResponse:
+    """The dialog that adds a service to a team."""
     form = ServiceForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         service = form.save()
@@ -304,6 +321,7 @@ def service_add(request: HttpRequest) -> HttpResponse:
 
 @admin_only
 def service_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    """The dialog that changes a service."""
     service = get_object_or_404(Service, pk=pk, is_active=True)
     form = ServiceForm(request.POST or None, service=service)
     if request.method == "POST" and form.is_valid():
@@ -314,6 +332,7 @@ def service_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 @admin_only
 def building_add(request: HttpRequest) -> HttpResponse:
+    """The dialog that adds a building to the campus list."""
     form = BuildingForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         building = form.save()
@@ -323,6 +342,7 @@ def building_add(request: HttpRequest) -> HttpResponse:
 
 @admin_only
 def building_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    """The dialog that changes a building."""
     building = get_object_or_404(Building, pk=pk, is_active=True)
     form = BuildingForm(request.POST or None, building=building)
     if request.method == "POST" and form.is_valid():
@@ -333,7 +353,12 @@ def building_edit(request: HttpRequest, pk: int) -> HttpResponse:
 
 def _confirm_removal(request: HttpRequest, title: str, consequences: list[str], rule: Callable[..., Outcome], submit: str,
                      needs_reason: bool = False) -> HttpResponse:
-    """A dialog that says what removing this thing means, and removes it when the administrator confirms."""
+    """
+    A dialog that says what removing this thing means, and removes it
+    when the administrator confirms. `rule` is the removal itself, kept
+    for later: it is only called once the form is posted, with the typed
+    reason when one is needed.
+    """
     refusals = []
     if request.method == "POST":
         outcome = rule(request.POST.get("reason", "")) if needs_reason else rule()
@@ -347,6 +372,7 @@ def _confirm_removal(request: HttpRequest, title: str, consequences: list[str], 
 
 @admin_only
 def service_remove(request: HttpRequest, pk: int) -> HttpResponse:
+    """The dialog that says what removing this service means, and removes it."""
     service = get_object_or_404(Service, pk=pk, is_active=True)
     unfinished = Incident.objects.filter(service=service, is_deleted=False, status__in=UNFINISHED).count()
     consequences = ["Nobody can file a new ticket for it."]
@@ -360,6 +386,7 @@ def service_remove(request: HttpRequest, pk: int) -> HttpResponse:
 
 @admin_only
 def building_remove(request: HttpRequest, pk: int) -> HttpResponse:
+    """The dialog that says what removing this building means, and removes it."""
     building = get_object_or_404(Building, pk=pk, is_active=True)
     return _confirm_removal(
         request, f"Remove {building.name}",
@@ -373,13 +400,14 @@ def building_remove(request: HttpRequest, pk: int) -> HttpResponse:
 
 @admin_only
 def ticket_remove(request: HttpRequest, pk: int) -> HttpResponse:
+    """The dialog that removes a ticket. A reason is required and goes on its timeline."""
     incident = get_object_or_404(Incident.objects.select_related("assigned_to", "reported_by"), pk=pk, is_deleted=False)
-    told = "Its reporter is told."
+    who_is_told = "Its reporter is told."
     if incident.assigned_to is not None and incident.status in HELD:
-        told = f"Its reporter and {full_name(incident.assigned_to)}, who holds it, are told."
+        who_is_told = f"Its reporter and {full_name(incident.assigned_to)}, who holds it, are told."
     return _confirm_removal(
         request, f"Remove ticket {incident.pk}",
-        [f"It leaves every list. {told}", "The reason goes on its timeline.",
+        [f"It leaves every list. {who_is_told}", "The reason goes on its timeline.",
          "It can be restored from the Removed tab."],
         lambda reason: remove_ticket(incident, request.user, reason), "Remove ticket", needs_reason=True)
 
@@ -433,6 +461,7 @@ RESTORE = {
 @admin_only
 @require_POST
 def restore(request: HttpRequest, kind: str, pk: int) -> HttpResponse:
+    """The Restore button of the Removed tab, for any kind of removed thing."""
     if kind not in RESTORE:
         raise Http404
     model, rule = RESTORE[kind]
