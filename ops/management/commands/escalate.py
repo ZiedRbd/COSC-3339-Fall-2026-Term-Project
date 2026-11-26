@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.core.management.base import BaseCommand
 
 from ops.scheduling import assign_all_waiting, escalate_due
@@ -10,7 +12,7 @@ from ops.scheduling import assign_all_waiting, escalate_due
 class Command(BaseCommand):
     help = "Escalate overdue Assigned tickets and hand out tickets that are waiting"
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         moved = escalate_due()
         assigned = assign_all_waiting()
         self.stdout.write(f"{moved} ticket(s) escalated, {assigned} waiting ticket(s) assigned")
