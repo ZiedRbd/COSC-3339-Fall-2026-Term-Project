@@ -1,15 +1,17 @@
 """Finding a campus building from what somebody typed."""
 import re
 import unicodedata
+from collections.abc import Iterable
 
 from .json_settings import SETTINGS
+from .models import Building
 
 # Words that only say where inside a building something is. Typed text may
 # carry these around a building's name and still be about that building.
 DETAIL_WORDS = set(SETTINGS["building_search"]["words_that_describe_a_place_inside_a_building"])
 
 
-def normalize(text):
+def normalize(text: str | None) -> str:
     """
     Lower case, no accents, no punctuation, single spaces, so that two
     spellings of one name compare equal.
@@ -22,13 +24,13 @@ def normalize(text):
     return re.sub(r"[\W_]+", " ", text).strip()
 
 
-def names_of(building):
+def names_of(building: Building) -> list[str]:
     """The building's name and each of its short names, normalized."""
     names = [building.name] + (building.aliases or "").split(",")
     return [name for name in (normalize(n) for n in names) if name]
 
 
-def matches(query, building):
+def matches(query: str | None, building: Building) -> bool:
     """
     True when every typed word is the beginning of a word in the
     building's name, or in one of its short names. "nat sci" fits Natural
@@ -42,7 +44,7 @@ def matches(query, building):
     )
 
 
-def closeness(query, building):
+def closeness(query: str | None, building: Building) -> int:
     """
     How well a building fits what was typed: 0 when the text is exactly
     its name or one of its short names, 1 when a name begins with the
@@ -57,7 +59,7 @@ def closeness(query, building):
     return 2
 
 
-def search(query, buildings):
+def search(query: str | None, buildings: Iterable[Building]) -> list[Building]:
     """
     For a search box, where a person picks from what is offered: the
     buildings that match what was typed, closest first. An exact name,
@@ -68,12 +70,12 @@ def search(query, buildings):
     return sorted(found, key=lambda b: (closeness(query, b), normalize(b.name)))
 
 
-def _is_detail(word):
+def _is_detail(word: str) -> bool:
     """A word that says where inside a building: "lobby", "3rd", "214", or a wing's letter."""
     return word in DETAIL_WORDS or len(word) == 1 or any(ch.isdigit() for ch in word)
 
 
-def _without(words, name_words):
+def _without(words: list[str], name_words: list[str]) -> list[str]:
     """The words left once every run of name_words is taken out of words."""
     left, position, length = [], 0, len(name_words)
     while position < len(words):
@@ -85,7 +87,7 @@ def _without(words, name_words):
     return left
 
 
-def name_found_in(typed_words, building):
+def name_found_in(typed_words: list[str], building: Building) -> str | None:
     """
     The longest of the building's names that the typed words spell out in
     full, when everything else typed only says where inside it. None when
@@ -102,7 +104,7 @@ def name_found_in(typed_words, building):
     return longest
 
 
-def best_match(text, buildings):
+def best_match(text: str | None, buildings: Iterable[Building]) -> Building | None:
     """
     The one building a piece of free text is clearly about, or None. With
     nobody there to confirm, it has to be sure: a wrong building on a
