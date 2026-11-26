@@ -89,7 +89,7 @@ def holdings(user: User, team: Team | None = None) -> dict[str, Any]:
         shifts, led, tiers = shifts.filter(team=team), led.filter(pk=team.pk), tiers.filter(team=team)
     by_team = Counter(shift.team for shift in shifts.select_related("team"))
     return {
-        "shifts": dict(sorted(by_team.items(), key=lambda item: item[0].name)),
+        "shifts": dict(sorted(by_team.items(), key=lambda team_and_count: team_and_count[0].name)),
         "led": list(led.order_by("name")),
         "tiers": list(tiers.select_related("team").order_by("team__name", "tier_number")),
     }
@@ -185,6 +185,8 @@ def transfer_shifts(user: User, team: Team, by: User, prefer: User | None = None
                                f"its schedule first.")
             # Whoever has the shift right after this one would end up with two in a row
             next_up = following.solver_id if following is not None and following.starts_at == shift.ends_at else None
+            # The key is three things compared in turn. False sorts before True, so someone who does not
+            # have the next shift comes first; then whoever has been given the fewest; then name order.
             shift.solver = prefer if prefer in free else min(
                 free, key=lambda solver: (solver.pk == next_up, given[solver], pool.index(solver)))
             given[shift.solver] += 1
