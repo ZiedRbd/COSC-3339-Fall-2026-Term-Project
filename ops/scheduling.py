@@ -57,7 +57,7 @@ def who_is_secondary_on_call(team: Team, at: datetime | None = None) -> User | N
 
 def on_call_solvers(team: Team, at: datetime | None = None) -> list[User]:
     """Everyone on call right now, primary first, then secondary. Empty slots skipped."""
-    return [s for s in (who_is_on_call(team, at), who_is_secondary_on_call(team, at)) if s is not None]
+    return [solver for solver in (who_is_on_call(team, at), who_is_secondary_on_call(team, at)) if solver is not None]
 
 
 def active_ticket_count(solver: User) -> int:
@@ -203,13 +203,13 @@ def _hand_to(incident: Incident, solver: User, by: User | None, update_type: str
     solver with the ticket number, service, severity and what to do next.
     An escalation passes `tier`, the number of the tier it moved to.
     """
-    old = incident.assigned_to
+    old_holder = incident.assigned_to
     incident.assigned_to = solver
     if incident.status == "open":
         incident.status = "assigned"
     _start_clock(incident, at, level)
     incident.save()
-    log_event(incident, by or solver, update_type, body, old_assignee=old, new_assignee=solver,
+    log_event(incident, by or solver, update_type, body, old_assignee=old_holder, new_assignee=solver,
               escalated_to_tier=tier)
     action = TAKE_IT if incident.status == "assigned" else "It is already In Progress, so carry on with the work"
     notify(solver, incident, event, f"{_ticket_label(incident)} {happened}. {action}.")
@@ -224,6 +224,7 @@ def _waiting(team: Team) -> QuerySet[Incident]:
 
 
 def _admins() -> list[User]:
+    """Every active administrator."""
     return list(User.objects.filter(is_superuser=True, is_active=True))
 
 
@@ -244,12 +245,15 @@ def _notify_about_queue(team: Team, incident: Incident, why: str) -> None:
     """
     waiting = _waiting(team).count()
     if waiting < SETTINGS["tickets"]["waiting_ticket_number_that_notifies_the_administrator"]:
-        people, count = _lead_or_admins(team), ""
+        # Few enough waiting that the lead handles it, and the message needs no count
+        people_to_tell, how_many_wait = _lead_or_admins(team), ""
     else:
-        people, count = _admins() or _lead_or_admins(team), f" {_tickets(waiting)} {'is' if waiting == 1 else 'are'} waiting for {team.name}."
-    for person in people:
+        # The queue is growing: the administrators are told, with how many tickets wait
+        people_to_tell = _admins() or _lead_or_admins(team)
+        how_many_wait = f" {_tickets(waiting)} {'is' if waiting == 1 else 'are'} waiting for {team.name}."
+    for person in people_to_tell:
         notify(person, incident, "queued",
-               f"{_ticket_label(incident)} is waiting because {why}.{count} "
+               f"{_ticket_label(incident)} is waiting because {why}.{how_many_wait} "
                f"It is assigned as soon as a solver on call has room.")
 
 
@@ -307,23 +311,25 @@ def is_lead(user: User, team: Team) -> bool:
 
 
 def _full_name(user: User) -> str:
+    """A person's first and last name, or their email when they have no name."""
     return f"{user.first_name} {user.last_name}".strip() or user.email
 
 
-def _clock(t: datetime) -> str:
-    t = timezone.localtime(t)
-    return f"{t.hour}:{t.minute:02d}"
+def _clock(moment: datetime) -> str:
+    """The time of day in Chicago time, written like 9:05."""
+    moment = timezone.localtime(moment)
+    return f"{moment.hour}:{moment.minute:02d}"
 
 
-def _window(a: datetime, b: datetime) -> str:
+def _window(start: datetime, end: datetime) -> str:
     """A stretch of time in words, Chicago time: "Monday from 9:00 to 10:30"."""
-    a_local, b_local = timezone.localtime(a), timezone.localtime(b)
-    if a_local.date() == b_local.date():
-        return f"{a_local:%A} from {_clock(a)} to {_clock(b)}"
-    return f"{a_local:%A} {_clock(a)} to {b_local:%A} {_clock(b)}"
+    start_local, end_local = timezone.localtime(start), timezone.localtime(end)
+    if start_local.date() == end_local.date():
+        return f"{start_local:%A} from {_clock(start)} to {_clock(end)}"
+    return f"{start_local:%A} {_clock(start)} to {end_local:%A} {_clock(end)}"
 
 
-def _problem(what: str, a: datetime, b: datetime, from_now: bool = False) -> str:
+def _problem(what: str, start: datetime, end: datetime, from_now: bool = False) -> str:
     """
     An error naming the day and the window, the way the spec asks:
     "Wednesday is missing coverage from 9:00 to 10:30", or across midnight
@@ -331,12 +337,12 @@ def _problem(what: str, a: datetime, b: datetime, from_now: bool = False) -> str
     opens at this very moment says "from now (22:11)" so nobody thinks the
     check looked into the past.
     """
-    a_local, b_local = timezone.localtime(a), timezone.localtime(b)
-    if a_local.date() == b_local.date():
-        opens = f"now, {_clock(a)}," if from_now else _clock(a)
-        return f"{a_local:%A} is {what} from {opens} to {_clock(b)}"
-    opens = f"now, {a_local:%A} {_clock(a)}," if from_now else f"{a_local:%A} {_clock(a)}"
-    return f"{what.capitalize()} from {opens} to {b_local:%A} {_clock(b)}"
+    start_local, end_local = timezone.localtime(start), timezone.localtime(end)
+    if start_local.date() == end_local.date():
+        opens = f"now, {_clock(start)}," if from_now else _clock(start)
+        return f"{start_local:%A} is {what} from {opens} to {_clock(end)}"
+    opens = f"now, {start_local:%A} {_clock(start)}," if from_now else f"{start_local:%A} {_clock(start)}"
+    return f"{what.capitalize()} from {opens} to {end_local:%A} {_clock(end)}"
 
 
 SCHEDULE = SETTINGS["on_call_schedule"]
@@ -346,6 +352,7 @@ SECONDARY_BREAK = timedelta(hours=SCHEDULE["rest_hours_between_secondary_shifts"
 
 
 def _whole_hours(duration: timedelta) -> int:
+    """How many full hours a stretch of time holds."""
     return int(duration.total_seconds() // 3600)
 
 
@@ -397,8 +404,8 @@ def validate_schedule(team: Team, proposed: Iterable[Shift], now: datetime | Non
             errors.append(f"Shift on {timezone.localtime(shift.starts_at):%A} ends before it starts")
     # Inverted shifts are reported above and kept out of the other checks.
     # Shifts that already ended are history and kept out too.
-    shifts = sorted([s for s in proposed if s.ends_at > s.starts_at and s.ends_at > now],
-                    key=lambda s: s.starts_at)
+    shifts = sorted([shift for shift in proposed if shift.ends_at > shift.starts_at and shift.ends_at > now],
+                    key=lambda shift: shift.starts_at)
 
     for shift in shifts:
         if shift.ends_at - shift.starts_at > MAX_SHIFT:
@@ -451,9 +458,9 @@ def validate_secondary(team: Team, proposed: Iterable[Shift], now: datetime | No
     if now is None:
         now = timezone.now()
     errors = []
-    shifts = sorted([s for s in proposed if s.ends_at > s.starts_at and s.ends_at > now],
-                    key=lambda s: s.starts_at)
-    saved_ids = [s.id for s in proposed if s.id]
+    shifts = sorted([shift for shift in proposed if shift.ends_at > shift.starts_at and shift.ends_at > now],
+                    key=lambda shift: shift.starts_at)
+    saved_ids = [shift.id for shift in proposed if shift.id]
 
     for shift in shifts:
         name = _full_name(shift.solver)
@@ -468,10 +475,11 @@ def validate_secondary(team: Team, proposed: Iterable[Shift], now: datetime | No
         if clash:
             errors.append(_already_on_call(clash))
         # Rest between this person's secondary shifts, on any team
-        others = [s for s in shifts if s is not shift and s.solver_id == shift.solver_id]
+        others = [other for other in shifts if other is not shift and other.solver_id == shift.solver_id]
         others += list(elsewhere.filter(on_call_role="secondary"))
         for other in others:
-            first, second = sorted((shift, other), key=lambda s: s.starts_at)
+            # The two shifts in time order, so the rest is what lies between the end of one and the start of the next
+            first, second = sorted((shift, other), key=lambda either: either.starts_at)
             rest = second.starts_at - first.ends_at
             if timedelta(0) <= rest < SECONDARY_BREAK:
                 errors.append(f"{name} needs a {_whole_hours(SECONDARY_BREAK)} hour break between secondary shifts: "
@@ -507,14 +515,14 @@ def reassign(incident: Incident, new_solver: User | None, by: User) -> str | Non
         return f"Nobody is on call for {team.name} right now"
     if new_solver not in on_call_solvers(team):
         return f"{_full_name(new_solver)} is not on call for {team.name} right now"
-    old = incident.assigned_to
-    if old == new_solver:
+    old_holder = incident.assigned_to
+    if old_holder == new_solver:
         return f"{_full_name(new_solver)} already has this ticket"
     held = active_ticket_count(new_solver)
     if held >= MAX_ACTIVE_TICKETS:
         return f"{_full_name(new_solver)} already holds {_tickets(held)}"
     _hand_to(incident, new_solver, by, "reassignment",
-             f"Reassigned from {_full_name(old) if old else 'nobody'} to {_full_name(new_solver)}",
+             f"Reassigned from {_full_name(old_holder) if old_holder else 'nobody'} to {_full_name(new_solver)}",
              "assigned", "was reassigned to you")
     # The solver who let go may now have room for a ticket that was waiting, on any team they cover
     assign_all_waiting()
@@ -576,10 +584,10 @@ def _escalate_if_overdue(incident: Incident, now: datetime) -> bool:
         incident.save(update_fields=["escalation_timer_started_at"])
         return False
     ensure_policy(incident.assigned_team)
-    rows = list(incident.assigned_team.escalation_tiers.select_related("escalate_to_user").order_by("tier_number"))
+    all_tiers = list(incident.assigned_team.escalation_tiers.select_related("escalate_to_user").order_by("tier_number"))
     # Administration is not a tier anyone waits at. It only says how the policy ends.
-    tiers = [tier for tier in rows if tier.escalate_to != "administration"]
-    to_administration = len(tiers) < len(rows)
+    tiers = [tier for tier in all_tiers if tier.escalate_to != "administration"]
+    to_administration = len(tiers) < len(all_tiers)
     # escalation_level counts the tiers the ticket has left behind, so it is
     # the position of the tier it sits at. If the lead has shortened the
     # policy since, a ticket that was further along sits at the last tier.
