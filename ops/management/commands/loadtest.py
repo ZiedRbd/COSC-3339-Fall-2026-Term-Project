@@ -1,8 +1,9 @@
 import time
 from statistics import mean
+from typing import Any
 
 from django.conf import settings
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import connection, transaction
 from django.db.models import Count, Max, Q
 from django.test import Client
@@ -39,14 +40,14 @@ NOT_A_QUERY = ("SAVEPOINT", "RELEASE SAVEPOINT", "ROLLBACK TO SAVEPOINT")
 class Command(BaseCommand):
     help = "Time the incident list at growing numbers of tickets. Saves nothing."
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--team", help="Name of the team whose list is measured. "
                                            "Default: the team with the most tickets.")
         parser.add_argument("--sizes", nargs="+", type=int, default=[100, 1000, 10000],
                             help="How many tickets the list shows at each step")
         parser.add_argument("--runs", type=int, default=5, help="How many times each step is loaded")
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         runs = options["runs"]
         sizes = sorted(set(options["sizes"]))
         if runs < 1:
@@ -70,7 +71,7 @@ class Command(BaseCommand):
             raise CommandError("Test rows were left behind. Check the database before running again.")
         self.report(team, runs, rows)
 
-    def pick_team(self, name):
+    def pick_team(self, name: str | None) -> Team:
         if name:
             team = Team.objects.filter(name__iexact=name).first()
             if team is None:
@@ -82,7 +83,7 @@ class Command(BaseCommand):
             raise CommandError("There are no teams. Run the seed command first.")
         return team
 
-    def measure(self, team, services, sizes, runs):
+    def measure(self, team: Team, services: list[Service], sizes: list[int], runs: int) -> list[dict[str, Any]]:
         viewer = User(username=VIEWER, email=VIEWER, first_name="Load", last_name="Test", role="solver")
         viewer.set_unusable_password()
         viewer.save()
@@ -108,14 +109,15 @@ class Command(BaseCommand):
             rows.append(self.row(str(size), shown, client, path, runs))
         return rows
 
-    def host(self):
+    def host(self) -> str:
         """A host name the site answers to, so the request is not refused."""
         for name in settings.ALLOWED_HOSTS:
             if name and "*" not in name and not name.startswith("."):
                 return name
         return "localhost"
 
-    def add_tickets(self, team, services, holders, reporters, first_id, count):
+    def add_tickets(self, team: Team, services: list[Service], holders: list[User], reporters: list[User],
+                    first_id: int, count: int) -> None:
         now = timezone.now()
         # Three buildings from the campus list, and one ticket in four with no location
         buildings = list(Building.objects.filter(is_active=True)[:3]) + [None]
@@ -137,7 +139,7 @@ class Command(BaseCommand):
             ))
         Incident.objects.bulk_create(tickets, batch_size=500)
 
-    def load(self, client, path):
+    def load(self, client: Client, path: str) -> tuple[float, int, int]:
         """One load of the page: milliseconds, queries, bytes."""
         with CaptureQueriesContext(connection) as captured:
             started = time.perf_counter()
@@ -148,13 +150,13 @@ class Command(BaseCommand):
         queries = [q for q in captured.captured_queries if not q["sql"].startswith(NOT_A_QUERY)]
         return elapsed * 1000, len(queries), len(response.content)
 
-    def row(self, label, shown, client, path, runs):
+    def row(self, label: str, shown: int, client: Client, path: str, runs: int) -> dict[str, Any]:
         loads = [self.load(client, path) for _ in range(runs)]
         times = [load[0] for load in loads]
         return {"label": label, "shown": shown, "fastest": min(times), "average": mean(times),
                 "slowest": max(times), "queries": max(load[1] for load in loads), "bytes": loads[-1][2]}
 
-    def report(self, team, runs, rows):
+    def report(self, team: Team, runs: int, rows: list[dict[str, Any]]) -> None:
         engine = settings.DATABASES["default"]["ENGINE"].rsplit(".", 1)[-1]
         self.stdout.write("")
         self.stdout.write(f"Incident list, {reverse('incidents')}, as a solver on {team.name}")
