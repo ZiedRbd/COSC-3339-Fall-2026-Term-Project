@@ -69,7 +69,7 @@ class WhoMayOverrideTests(OverrideCase):
         for person in (self.ann, self.bob, self.reporter):
             self.assertFalse(can_override(person, ticket))
             outcome = override(ticket, person, "I want to", new_status="closed")
-            self.assertFalse(outcome.ok)
+            self.assertFalse(outcome.succeeded)
         ticket.refresh_from_db()
         self.assertEqual(ticket.status, "assigned")
         self.assertEqual(self.override_entries(ticket), [])
@@ -116,7 +116,7 @@ class ReasonTests(OverrideCase):
         ticket = self.ticket_in("assigned")
         outcome = override(ticket, self.admin, "x" * (MAX_REASON + 1), new_status="closed")
         self.assertEqual(outcome.messages, [f"The reason can be at most {MAX_REASON} characters"])
-        self.assertTrue(override(ticket, self.admin, "x" * MAX_REASON, new_status="closed").ok)
+        self.assertTrue(override(ticket, self.admin, "x" * MAX_REASON, new_status="closed").succeeded)
 
     def test_the_reason_is_written_on_one_line(self):
         ticket = self.ticket_in("assigned")
@@ -137,7 +137,7 @@ class ForcedStatusTests(OverrideCase):
                     # Only a ticket nobody holds needs a solver named to become Assigned or In Progress
                     solver = self.cy if new in HELD and old == "open" else None
                     outcome = override(ticket, self.admin, "needed", new_status=new, new_solver=solver)
-                    self.assertTrue(outcome.ok, outcome.messages)
+                    self.assertTrue(outcome.succeeded, outcome.messages)
                     ticket.refresh_from_db()
                     self.assertEqual(ticket.status, new)
                     self.assertFalse(ticket.is_unassigned_after_escalation)
@@ -172,7 +172,7 @@ class ForcedStatusTests(OverrideCase):
         self.on_call(self.bob)
         ticket = self.ticket_in("in_progress")
         outcome = override(ticket, self.admin, "wrong fix", new_status="open")
-        self.assertTrue(outcome.ok)
+        self.assertTrue(outcome.succeeded)
         ticket.refresh_from_db()
         self.assertEqual((ticket.status, ticket.assigned_to), ("assigned", self.bob))
         kinds = list(IncidentUpdate.objects.filter(incident=ticket).order_by("id").values_list("update_type", flat=True))
@@ -196,7 +196,7 @@ class ForcedStatusTests(OverrideCase):
             ticket = self.ticket_in("open")
             outcome = override(ticket, self.admin, "urgent", new_status=status)
             self.assertEqual(outcome.messages, [f"A ticket that is {STATUS_LABELS[status]} needs a solver. Choose who takes it."])
-            self.assertTrue(override(ticket, self.admin, "urgent", new_status=status, new_solver=self.cy).ok)
+            self.assertTrue(override(ticket, self.admin, "urgent", new_status=status, new_solver=self.cy).succeeded)
             ticket.refresh_from_db()
             self.assertEqual((ticket.status, ticket.assigned_to), (status, self.cy))
 
@@ -238,7 +238,7 @@ class ForcedStatusTests(OverrideCase):
 
     def test_the_same_override_twice_only_happens_once(self):
         ticket = self.ticket_in("assigned")
-        self.assertTrue(override(ticket, self.admin, "duplicate", new_status="closed").ok)
+        self.assertTrue(override(ticket, self.admin, "duplicate", new_status="closed").succeeded)
         again = override(ticket, self.admin, "duplicate", new_status="closed")
         self.assertEqual(again.messages, ["Nothing would change. Choose a different status or a different solver."])
         self.assertEqual(len(self.override_entries(ticket)), 1)
@@ -249,7 +249,7 @@ class ForcedStatusTests(OverrideCase):
         override(ticket, self.admin, "duplicate", new_status="closed")
         # The page still showed Assigned, but the ticket is already Closed
         outcome = override(stale, self.admin, "start it", new_status="in_progress")
-        self.assertTrue(outcome.ok, outcome.messages)
+        self.assertTrue(outcome.succeeded, outcome.messages)
         self.assertEqual(self.override_entries(stale)[-1].body,
                          "Status changed from Closed to In Progress. Reason: start it")
 
@@ -265,8 +265,8 @@ class ForcedStatusTests(OverrideCase):
         for choices in ({"new_solver": self.cy}, {"new_status": "assigned", "new_solver": self.cy}):
             self.assertEqual(override(ticket, self.admin, "why not", **choices).messages,
                              ["No team handles this ticket's service, so nobody can be given it"])
-        self.assertTrue(override(ticket, self.admin, "found", new_status="resolved").ok)
-        self.assertTrue(override(ticket, self.admin, "lost again", new_status="open").ok)
+        self.assertTrue(override(ticket, self.admin, "found", new_status="resolved").succeeded)
+        self.assertTrue(override(ticket, self.admin, "lost again", new_status="open").succeeded)
         ticket.refresh_from_db()
         self.assertEqual((ticket.status, ticket.assigned_to), ("open", None))
         self.assertEqual(self.entries(ticket, "assignment_failed"),
@@ -281,7 +281,7 @@ class ForcedSolverTests(OverrideCase):
             with self.subTest(old=old):
                 ticket = self.ticket_in(old)
                 outcome = override(ticket, self.admin, "Ann is out", new_solver=self.cy)
-                self.assertTrue(outcome.ok, outcome.messages)
+                self.assertTrue(outcome.succeeded, outcome.messages)
                 ticket.refresh_from_db()
                 self.assertEqual((ticket.status, ticket.assigned_to), (new, self.cy))
                 entry, = self.override_entries(ticket)
@@ -314,13 +314,13 @@ class ForcedSolverTests(OverrideCase):
             "Cy Cole is not on call for Plumbing right now.",
             "Cy Cole already holds 3 tickets. This will be number 4.",
         ])
-        self.assertTrue(override(ticket, self.admin, "only Cy knows this pipe", new_solver=self.cy).ok)
+        self.assertTrue(override(ticket, self.admin, "only Cy knows this pipe", new_solver=self.cy).succeeded)
         self.assertEqual(active_ticket_count(self.cy), 4)
 
     def test_the_lead_can_be_given_a_ticket_without_being_on_the_team(self):
         ticket = self.ticket_in("assigned")
         self.assertEqual([p.first_name for p in possible_solvers(ticket)], ["Ann", "Bob", "Cy", "Lena"])
-        self.assertTrue(override(ticket, self.admin, "Lena takes it", new_solver=self.lead).ok)
+        self.assertTrue(override(ticket, self.admin, "Lena takes it", new_solver=self.lead).succeeded)
         ticket.refresh_from_db()
         self.assertEqual(ticket.assigned_to, self.lead)
 
@@ -339,7 +339,7 @@ class ForcedSolverTests(OverrideCase):
         remove_user(self.ann, self.admin)
         outcome = override(ticket, self.admin, "came back", new_status="in_progress")
         self.assertEqual(outcome.messages, ["Ann Ames can no longer hold a ticket for Plumbing. Choose who takes it."])
-        self.assertTrue(override(ticket, self.admin, "came back", new_status="in_progress", new_solver=self.bob).ok)
+        self.assertTrue(override(ticket, self.admin, "came back", new_status="in_progress", new_solver=self.bob).succeeded)
 
     def test_a_ticket_nobody_took_in_time_is_handed_over_and_no_longer_flagged(self):
         self.on_call(self.bob)
@@ -349,7 +349,7 @@ class ForcedSolverTests(OverrideCase):
         escalate_due(timezone.now() + timedelta(minutes=15))
         ticket.refresh_from_db()
         self.assertTrue(ticket.is_unassigned_after_escalation)
-        self.assertTrue(override(ticket, self.lead, "Cy is free", new_solver=self.cy).ok)
+        self.assertTrue(override(ticket, self.lead, "Cy is free", new_solver=self.cy).succeeded)
         ticket.refresh_from_db()
         self.assertEqual((ticket.status, ticket.assigned_to, ticket.escalation_level), ("assigned", self.cy, 0))
         self.assertFalse(ticket.is_unassigned_after_escalation)
@@ -646,7 +646,7 @@ class RoutingTests(OverrideCase):
         old = self.ticket_in("closed")
         move_services(self.team, other, self.admin)
         remove_team(self.team, self.admin)
-        self.assertTrue(override(old, self.admin, "it came back", new_status="open").ok)
+        self.assertTrue(override(old, self.admin, "it came back", new_status="open").succeeded)
         old.refresh_from_db()
         self.assertEqual((old.assigned_team, old.assigned_to, old.status), (other, dee, "assigned"))
 
@@ -688,4 +688,4 @@ class ShortReasonTests(OverrideCase):
         self.assertEqual(remove_ticket(ticket, self.admin, "dup").messages, ["The reason needs at least 5 characters"])
         ticket.refresh_from_db()
         self.assertEqual((ticket.status, ticket.is_deleted), ("assigned", False))
-        self.assertTrue(override(ticket, self.admin, "wrong", new_status="closed").ok)
+        self.assertTrue(override(ticket, self.admin, "wrong", new_status="closed").succeeded)

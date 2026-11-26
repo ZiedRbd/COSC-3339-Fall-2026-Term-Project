@@ -19,7 +19,7 @@ class TransferShiftsTests(Campus):
         self.rota()
         self.assertEqual(validate_schedule(self.team, self.upcoming()), [])
         outcome = transfer_shifts(self.ann, self.team, self.admin)
-        self.assertTrue(outcome.ok, outcome.messages)
+        self.assertTrue(outcome.succeeded, outcome.messages)
         self.assertEqual(outcome.messages, ["Ann Ames's 3 upcoming shifts on Plumbing are now covered by Bob Bell and Cy Cole."])
         shifts = self.upcoming()
         self.assertEqual(validate_schedule(self.team, shifts), [])
@@ -57,7 +57,7 @@ class TransferShiftsTests(Campus):
         self.rota(solvers=[self.ann, self.bob])
         before = [(s.pk, s.solver_id, s.ends_at) for s in Shift.objects.order_by("pk")]
         outcome = transfer_shifts(self.ann, self.team, self.admin)
-        self.assertFalse(outcome.ok)
+        self.assertFalse(outcome.succeeded)
         self.assertIn("Plumbing cannot stay covered without Ann Ames", outcome.messages[0])
         self.assertEqual([(s.pk, s.solver_id, s.ends_at) for s in Shift.objects.order_by("pk")], before)
 
@@ -69,7 +69,7 @@ class TransferShiftsTests(Campus):
         Shift.objects.create(team=other, solver=self.cy, created_by=self.lead,
                              starts_at=now - timedelta(hours=2), ends_at=now + timedelta(hours=3))
         outcome = transfer_shifts(self.ann, self.team, self.admin)
-        self.assertTrue(outcome.ok, outcome.messages)
+        self.assertTrue(outcome.succeeded, outcome.messages)
         # Cy would have been first choice, but is busy: Bob takes the first shift and the rest move round him
         self.assertEqual([shift.solver for shift in self.upcoming()], [self.bob, self.cy, self.bob])
         self.assertEqual(validate_schedule(self.team, self.upcoming()), [])
@@ -80,7 +80,7 @@ class TransferShiftsTests(Campus):
         running = Shift.objects.create(team=self.team, solver=self.ann, created_by=self.lead, on_call_role="secondary",
                                        starts_at=now + timedelta(hours=8), ends_at=now + timedelta(hours=12))
         outcome = transfer_shifts(self.ann, self.team, self.admin)
-        self.assertTrue(outcome.ok, outcome.messages)
+        self.assertTrue(outcome.succeeded, outcome.messages)
         self.assertFalse(Shift.objects.filter(pk=running.pk).exists())
         self.assertIn("Ann Ames's 1 secondary shift on Plumbing was dropped. A secondary is optional.", outcome.messages)
 
@@ -107,7 +107,7 @@ class RemoveUserTests(Campus):
         EscalationTier.objects.create(team=self.team, tier_number=3, escalate_to="user",
                                       escalate_to_user=self.ann, wait_minutes=5)
         outcome = remove_user(self.ann, self.admin)
-        self.assertFalse(outcome.ok)
+        self.assertFalse(outcome.succeeded)
         self.assertEqual(outcome.messages, [
             "Ann Ames holds 3 upcoming shifts on Plumbing. Transfer them first.",
             "Ann Ames is the lead of Plumbing. Appoint a new lead first.",
@@ -122,7 +122,7 @@ class RemoveUserTests(Campus):
         self.team.save()
         tier = EscalationTier.objects.create(team=self.team, tier_number=3, escalate_to="user",
                                              escalate_to_user=self.ann, wait_minutes=5)
-        self.assertTrue(transfer_shifts(self.ann, self.team, self.admin).ok)
+        self.assertTrue(transfer_shifts(self.ann, self.team, self.admin).succeeded)
         self.assertEqual(appoint_lead(self.team, self.bob, self.admin).messages, ["Bob Bell now leads Plumbing."])
         self.assertEqual(replace_in_tier(tier, self.cy, self.admin).messages, ["Tier 3 of Plumbing now names Cy Cole."])
         outcome = remove_user(self.ann, self.admin)
@@ -166,7 +166,7 @@ class RemoveUserTests(Campus):
 
     def test_a_reporters_tickets_carry_on(self):
         ticket = self.ticket()
-        self.assertTrue(remove_user(self.reporter, self.admin).ok)
+        self.assertTrue(remove_user(self.reporter, self.admin).succeeded)
         ticket.refresh_from_db()
         self.assertFalse(ticket.is_deleted)
         self.assertEqual(ticket.reported_by, self.reporter)
@@ -184,7 +184,7 @@ class RemoveUserTests(Campus):
 
     def test_a_restored_user_can_log_in_again(self):
         remove_user(self.ann, self.admin)
-        self.assertTrue(restore_user(self.ann, self.admin).ok)
+        self.assertTrue(restore_user(self.ann, self.admin).succeeded)
         self.ann.refresh_from_db()
         self.assertTrue(self.ann.is_active)
         self.assertIsNone(self.ann.removed_at)
@@ -207,7 +207,7 @@ class LeadAndTierTests(Campus):
         self.assertEqual(appoint_lead(self.team, self.reporter, self.admin).messages,
                          ["The lead of a team has to be an active solver"])
         self.assertEqual(appoint_lead(self.team, self.lead, self.admin).messages, ["Lena Lead already leads Plumbing"])
-        self.assertTrue(appoint_lead(self.team, self.bob, self.admin).ok)
+        self.assertTrue(appoint_lead(self.team, self.bob, self.admin).succeeded)
         self.team.refresh_from_db()
         self.assertEqual(self.team.lead, self.bob)
         note = Notification.objects.get(user=self.bob, event="handover")
@@ -219,7 +219,7 @@ class LeadAndTierTests(Campus):
         self.assertEqual(replace_in_tier(tier, self.lead, self.admin).messages,
                          ["A tier of Plumbing can only name an active solver on that team"])
         self.assertEqual(replace_in_tier(tier, self.ann, self.admin).messages, ["Tier 3 of Plumbing already names Ann Ames"])
-        self.assertTrue(replace_in_tier(tier, self.cy, self.admin).ok)
+        self.assertTrue(replace_in_tier(tier, self.cy, self.admin).succeeded)
         tier.refresh_from_db()
         self.assertEqual(tier.escalate_to_user, self.cy)
         self.assertEqual({note.user for note in Notification.objects.filter(event="handover")}, {self.cy, self.lead})
@@ -255,7 +255,7 @@ class LeaveTeamTests(Campus):
     def test_leading_a_team_does_not_stop_a_solver_from_leaving_it(self):
         self.team.lead = self.ann
         self.team.save()
-        self.assertTrue(leave_team(self.ann, self.team, self.admin).ok)
+        self.assertTrue(leave_team(self.ann, self.team, self.admin).succeeded)
         self.assertEqual(leave_team(self.ann, self.team, self.admin).messages, ["Ann Ames is not on Plumbing"])
 
 
@@ -284,7 +284,7 @@ class ServiceAndBuildingTests(Campus):
                          ["Pipes belongs to Plumbing, which was removed. Restore that team first."])
         self.team.is_active = True
         self.team.save()
-        self.assertTrue(restore_service(self.service, self.admin).ok)
+        self.assertTrue(restore_service(self.service, self.admin).succeeded)
         self.service.refresh_from_db()
         self.assertTrue(self.service.is_active)
         self.assertIsNone(self.service.removed_at)
@@ -297,7 +297,7 @@ class ServiceAndBuildingTests(Campus):
         self.assertEqual((moody.is_active, moody.removed_by), (False, self.admin))
         ticket.refresh_from_db()
         self.assertEqual(ticket.building_name, "Moody Hall")
-        self.assertTrue(restore_building(moody, self.admin).ok)
+        self.assertTrue(restore_building(moody, self.admin).succeeded)
         moody.refresh_from_db()
         self.assertEqual((moody.is_active, moody.removed_by, moody.removed_at), (True, None, None))
 
@@ -382,7 +382,7 @@ class TeamTests(Campus):
                       starts_at=now + timedelta(hours=8), ends_at=now + timedelta(hours=14))
         self.assertNotIn("Bob Bell is already on call for Plumbing", " ".join(validate_schedule(self.other, [shift])))
         self.assertEqual(holdings(self.ann), {"shifts": {}, "led": [], "tiers": []})
-        self.assertTrue(remove_user(self.ann, self.admin).ok)
+        self.assertTrue(remove_user(self.ann, self.admin).succeeded)
 
     def test_a_team_is_restored_without_a_schedule(self):
         self.rota()
@@ -491,8 +491,8 @@ class TeamTests(Campus):
         move_services(self.team, self.other, self.admin)
         remove_team(self.team, self.admin)
         # With the team gone, nothing depends on its lead or on the person in its tier, so both can be removed
-        self.assertTrue(remove_user(self.cy, self.admin).ok)
-        self.assertTrue(remove_user(self.ann, self.admin).ok)
+        self.assertTrue(remove_user(self.cy, self.admin).succeeded)
+        self.assertTrue(remove_user(self.ann, self.admin).succeeded)
         outcome = restore_team(self.team, self.admin)
         self.assertEqual(outcome.messages, [
             "Plumbing has no active lead. Appoint one first.",
@@ -500,9 +500,9 @@ class TeamTests(Campus):
         ])
         self.team.refresh_from_db()
         self.assertFalse(self.team.is_active)
-        self.assertTrue(appoint_lead(self.team, self.bob, self.admin).ok)
-        self.assertTrue(replace_in_tier(EscalationTier.objects.get(team=self.team, tier_number=3), self.bob, self.admin).ok)
-        self.assertTrue(restore_team(self.team, self.admin).ok)
+        self.assertTrue(appoint_lead(self.team, self.bob, self.admin).succeeded)
+        self.assertTrue(replace_in_tier(EscalationTier.objects.get(team=self.team, tier_number=3), self.bob, self.admin).succeeded)
+        self.assertTrue(restore_team(self.team, self.admin).succeeded)
 
     def test_removed_services_move_with_the_team_and_can_be_restored_where_they_went(self):
         self.ticket()
@@ -510,7 +510,7 @@ class TeamTests(Campus):
         outcome = move_services(self.team, self.other, self.admin)
         self.assertEqual(outcome.messages, ["1 service and 1 unfinished ticket moved from Plumbing to Electrical."])
         remove_team(self.team, self.admin)
-        self.assertTrue(restore_service(self.service, self.admin).ok)
+        self.assertTrue(restore_service(self.service, self.admin).succeeded)
         self.service.refresh_from_db()
         self.assertEqual((self.service.owning_team, self.service.is_active), (self.other, True))
 

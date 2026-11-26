@@ -1,6 +1,6 @@
 <h2>{{ team.name }}: members and lead</h2>
 {% if outcome %}
-  {% for sentence in outcome.messages %}<p class="notice {% if outcome.ok %}success{% else %}error{% endif %}">{{ sentence }}</p>{% endfor %}
+  {% for sentence in outcome.messages %}<p class="notice {% if outcome.succeeded %}success{% else %}error{% endif %}">{{ sentence }}</p>{% endfor %}
 {% endif %}
 
 <h3 class="console-sub">Lead</h3>

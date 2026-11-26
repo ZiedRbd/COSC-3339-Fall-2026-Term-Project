@@ -24,7 +24,7 @@ from .console_forms import BuildingForm, ServiceForm, TeamForm, UserForm, full_n
 from .json_settings import SETTINGS
 from .lifecycle import STATUS_LABELS
 from .models import Building, EscalationTier, Incident, Service, Team, TeamMember, User
-from .outcome import Outcome
+from .outcome import Outcome, done
 from .overrides import HELD, override, override_warnings, possible_solvers
 from .removal import (appoint_lead, holdings, leave_team, move_services, remove_building, remove_service,
                       remove_team, remove_ticket, remove_user, replace_in_tier, restore_building, restore_service,
@@ -198,7 +198,7 @@ def user_remove(request: HttpRequest, pk: int) -> HttpResponse:
     if request.method == "POST":
         if request.POST.get("step") == "finish":
             outcome = remove_user(user, request.user)
-            if outcome.ok:
+            if outcome.succeeded:
                 return _finished(request, *outcome.messages)
         else:
             outcome = _handover_step(request, user, request.user)
@@ -241,7 +241,7 @@ def team_members(request: HttpRequest, pk: int) -> HttpResponse:
         person = get_object_or_404(User, pk=request.POST.get("person") or 0)
         if step == "add" and person.role == "solver" and person.is_active:
             TeamMember.objects.get_or_create(user=person, team=team)
-            outcome = {"ok": True, "messages": [f"{full_name(person)} is now on {team.name}."]}
+            outcome = done(f"{full_name(person)} is now on {team.name}.")
         elif step == "lead":
             outcome = appoint_lead(team, person, request.user)
             team.refresh_from_db()
@@ -262,7 +262,7 @@ def team_leave(request: HttpRequest, pk: int, user_pk: int) -> HttpResponse:
     if request.method == "POST":
         if request.POST.get("step") == "finish":
             outcome = leave_team(user, team, request.user)
-            if outcome.ok:
+            if outcome.succeeded:
                 return _finished(request, *outcome.messages)
         else:
             outcome = _handover_step(request, user, request.user)
@@ -279,7 +279,7 @@ def team_remove(request: HttpRequest, pk: int) -> HttpResponse:
                                     request.user)
         else:
             outcome = remove_team(team, request.user)
-            if outcome.ok:
+            if outcome.succeeded:
                 return _finished(request, *outcome.messages)
     services = Service.objects.filter(owning_team=team, is_active=True).order_by("name")
     unfinished = Incident.objects.filter(assigned_team=team, is_deleted=False, status__in=UNFINISHED).count()
@@ -337,7 +337,7 @@ def _confirm_removal(request: HttpRequest, title: str, consequences: list[str], 
     refusals = []
     if request.method == "POST":
         outcome = rule(request.POST.get("reason", "")) if needs_reason else rule()
-        if outcome.ok:
+        if outcome.succeeded:
             return _finished(request, *outcome.messages)
         refusals = outcome.messages
     return render(request, "console/_confirm.html", {
@@ -409,7 +409,7 @@ def ticket_override(request: HttpRequest, pk: int) -> HttpResponse:
             warnings = override_warnings(incident, new_status=new_status, new_solver=new_solver)
         if not warnings:
             outcome = override(incident, request.user, chosen["reason"], new_status=new_status, new_solver=new_solver)
-            if outcome.ok:
+            if outcome.succeeded:
                 return _finished(request, *outcome.messages)
             refusals = outcome.messages
     return render(request, "console/_override.html", {
@@ -438,5 +438,5 @@ def restore(request: HttpRequest, kind: str, pk: int) -> HttpResponse:
     model, rule = RESTORE[kind]
     outcome = rule(get_object_or_404(model, pk=pk), request.user)
     for sentence in outcome.messages:
-        (messages.success if outcome.ok else messages.error)(request, sentence)
+        (messages.success if outcome.succeeded else messages.error)(request, sentence)
     return redirect(reverse("console") + "?tab=removed")

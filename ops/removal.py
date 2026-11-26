@@ -12,7 +12,7 @@ escalation tier each have their own handover below, and remove_user
 refuses until all three are done. A team hands its services to another
 team in the same way before it can go.
 
-Every function returns an Outcome: ok says whether it happened, and
+Every function returns an Outcome: succeeded says whether it happened, and
 messages holds the sentences saying what was done or why it was refused,
 ready to show on a page. Each one checks everything first and only then
 writes, so a refusal never leaves half a change behind.

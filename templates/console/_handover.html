@@ -1,6 +1,6 @@
 <h2>{% if team %}Take {{ name }} off {{ team.name }}{% else %}Remove {{ name }}{% endif %}</h2>
 {% if outcome %}
-  {% for sentence in outcome.messages %}<p class="notice {% if outcome.ok %}success{% else %}error{% endif %}">{{ sentence }}</p>{% endfor %}
+  {% for sentence in outcome.messages %}<p class="notice {% if outcome.succeeded %}success{% else %}error{% endif %}">{{ sentence }}</p>{% endfor %}
 {% endif %}
 
 {% if not clear %}
