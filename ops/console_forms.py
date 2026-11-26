@@ -78,12 +78,13 @@ class UserForm(forms.Form):
         return role
 
     def save(self) -> User:
-        fields = {name: self.cleaned_data[name] for name in ("first_name", "last_name", "email", "role")}
+        account_fields = {name: self.cleaned_data[name] for name in ("first_name", "last_name", "email", "role")}
         if self.user is None:
-            return User.objects.create_user(username=fields["email"], password=self.cleaned_data["password"], **fields)
-        for name, value in fields.items():
+            return User.objects.create_user(username=account_fields["email"], password=self.cleaned_data["password"],
+                                            **account_fields)
+        for name, value in account_fields.items():
             setattr(self.user, name, value)
-        self.user.username = fields["email"]
+        self.user.username = account_fields["email"]
         if self.cleaned_data["password"]:
             self.user.set_password(self.cleaned_data["password"])
         self.user.save()
