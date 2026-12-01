@@ -1,7 +1,9 @@
 """Who is on call, checking a schedule, and handing tickets to people."""
-from datetime import timedelta
+from collections.abc import Iterable
+from datetime import datetime, timedelta
 
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from .json_settings import SETTINGS
@@ -17,7 +19,7 @@ MAX_ACTIVE_TICKETS = SETTINGS["tickets"]["max_tickets_a_solver_can_hold"]
 SEVERITY_FACTOR = SETTINGS["tickets"]["escalation_wait_multiplier_by_severity"]
 
 
-def who_is_on_call(team, at=None, on_call_role="primary"):
+def who_is_on_call(team: Team, at: datetime | None = None, on_call_role: str = "primary") -> User | None:
     """
     The person on call for a team at a given moment, or None if nobody is.
     A shift runs from starts_at up to ends_at, and the ends_at moment
@@ -48,24 +50,24 @@ def who_is_on_call(team, at=None, on_call_role="primary"):
     return shift.solver
 
 
-def who_is_secondary_on_call(team, at=None):
+def who_is_secondary_on_call(team: Team, at: datetime | None = None) -> User | None:
     """The backup solver for a team at a given moment, or None."""
     return who_is_on_call(team, at, on_call_role="secondary")
 
 
-def on_call_solvers(team, at=None):
+def on_call_solvers(team: Team, at: datetime | None = None) -> list[User]:
     """Everyone on call right now, primary first, then secondary. Empty slots skipped."""
-    return [s for s in (who_is_on_call(team, at), who_is_secondary_on_call(team, at)) if s is not None]
+    return [solver for solver in (who_is_on_call(team, at), who_is_secondary_on_call(team, at)) if solver is not None]
 
 
-def active_ticket_count(solver):
+def active_ticket_count(solver: User) -> int:
     """How many unfinished tickets this solver holds. Resolved and Closed do not count."""
     return Incident.objects.filter(
         assigned_to=solver, status__in=("assigned", "in_progress"), is_deleted=False,
     ).count()
 
 
-def pick_solver(team, at=None):
+def pick_solver(team: Team, at: datetime | None = None) -> User | None:
     """
     Who takes the next ticket: the primary while they hold fewer than
     MAX_ACTIVE_TICKETS, then the secondary while they do, otherwise None.
@@ -76,7 +78,8 @@ def pick_solver(team, at=None):
     return None
 
 
-def on_call_roster(team, window_start, window_end, on_call_role="primary"):
+def on_call_roster(team: Team, window_start: datetime, window_end: datetime,
+                   on_call_role: str | None = "primary") -> QuerySet[Shift]:
     """
     All shifts for a team that fall inside a time window, for example one
     week of the calendar. A shift counts if any part of it is inside the
@@ -91,7 +94,7 @@ def on_call_roster(team, window_start, window_end, on_call_role="primary"):
     return shifts.select_related("solver").order_by("starts_at", "id")
 
 
-def team_for(incident):
+def team_for(incident: Incident) -> Team | None:
     """
     The team a ticket goes to: the one that owns its service, or, when
     that team was removed or the service has none, the one the ticket is
@@ -104,7 +107,7 @@ def team_for(incident):
     return None
 
 
-def release_to_queue(incident):
+def release_to_queue(incident: Incident) -> None:
     """
     The ticket has no solver any more: it is Open again, at the start of
     its team's policy, and waits in the queue. Saves the ticket. Does not
@@ -118,7 +121,7 @@ def release_to_queue(incident):
     incident.save()
 
 
-def assign_now(incident, by, at=None):
+def assign_now(incident: Incident, by: User, at: datetime | None = None) -> User | None:
     """
     Hand an unassigned ticket to whoever is on call for the team it goes
     to and still has room, and write what happened to the timeline either
@@ -160,7 +163,7 @@ def assign_now(incident, by, at=None):
         return solver
 
 
-def _one_at_a_time(team):
+def _one_at_a_time(team: Team) -> None:
     """
     Only one request at a time hands out a team's tickets. Locks the
     team's row until the surrounding transaction ends, so a second request
@@ -171,7 +174,7 @@ def _one_at_a_time(team):
     Team.objects.select_for_update(no_key=True).get(pk=team.pk)
 
 
-def _start_clock(incident, at=None, level=0):
+def _start_clock(incident: Incident, at: datetime | None = None, level: int = 0) -> None:
     """
     The ticket has a new owner: the escalation stopwatch starts from zero.
     A fresh assignment, a reassignment and a reopen start at tier 1,
@@ -183,7 +186,7 @@ def _start_clock(incident, at=None, level=0):
     incident.is_unassigned_after_escalation = False
 
 
-def _ticket_label(incident):
+def _ticket_label(incident: Incident) -> str:
     """How a notification names a ticket: its number, service and severity."""
     return f"Ticket #{incident.pk} for {incident.service.name}, {incident.priority} severity,"
 
@@ -192,26 +195,27 @@ def _ticket_label(incident):
 TAKE_IT = "Open it and move it to In Progress to take responsibility, or it escalates"
 
 
-def _hand_to(incident, solver, by, update_type, body, event, happened, at=None, level=0, tier=None):
+def _hand_to(incident: Incident, solver: User, by: User | None, update_type: str, body: str, event: str,
+             happened: str, at: datetime | None = None, level: int = 0, tier: int | None = None) -> None:
     """
     The one place a ticket gets an owner. Sets the solver, starts the
     escalation clock, saves, writes the timeline entry and notifies the
     solver with the ticket number, service, severity and what to do next.
     An escalation passes `tier`, the number of the tier it moved to.
     """
-    old = incident.assigned_to
+    old_holder = incident.assigned_to
     incident.assigned_to = solver
     if incident.status == "open":
         incident.status = "assigned"
     _start_clock(incident, at, level)
     incident.save()
-    log_event(incident, by or solver, update_type, body, old_assignee=old, new_assignee=solver,
+    log_event(incident, by or solver, update_type, body, old_assignee=old_holder, new_assignee=solver,
               escalated_to_tier=tier)
     action = TAKE_IT if incident.status == "assigned" else "It is already In Progress, so carry on with the work"
     notify(solver, incident, event, f"{_ticket_label(incident)} {happened}. {action}.")
 
 
-def _waiting(team):
+def _waiting(team: Team) -> QuerySet[Incident]:
     """A team's Open tickets that nobody holds and that can be handed out, oldest first."""
     return Incident.objects.filter(
         assigned_team=team, status="open", assigned_to__isnull=True, is_deleted=False,
@@ -219,18 +223,19 @@ def _waiting(team):
     ).order_by("created_at", "id")
 
 
-def _admins():
+def _admins() -> list[User]:
+    """Every active administrator."""
     return list(User.objects.filter(is_superuser=True, is_active=True))
 
 
-def _lead_or_admins(team):
+def _lead_or_admins(team: Team) -> list[User]:
     """The team's lead, or the administrators when the team has no active lead."""
     if team.lead is not None and team.lead.is_active:
         return [team.lead]
     return _admins()
 
 
-def _notify_about_queue(team, incident, why):
+def _notify_about_queue(team: Team, incident: Incident, why: str) -> None:
     """
     A ticket just started waiting. The lead hears about the first one
     waiting; the administrators hear about the second and each one after
@@ -240,21 +245,24 @@ def _notify_about_queue(team, incident, why):
     """
     waiting = _waiting(team).count()
     if waiting < SETTINGS["tickets"]["waiting_ticket_number_that_notifies_the_administrator"]:
-        people, count = _lead_or_admins(team), ""
+        # Few enough waiting that the lead handles it, and the message needs no count
+        people_to_tell, how_many_wait = _lead_or_admins(team), ""
     else:
-        people, count = _admins() or _lead_or_admins(team), f" {_tickets(waiting)} {'is' if waiting == 1 else 'are'} waiting for {team.name}."
-    for person in people:
+        # The queue is growing: the administrators are told, with how many tickets wait
+        people_to_tell = _admins() or _lead_or_admins(team)
+        how_many_wait = f" {_tickets(waiting)} {'is' if waiting == 1 else 'are'} waiting for {team.name}."
+    for person in people_to_tell:
         notify(person, incident, "queued",
-               f"{_ticket_label(incident)} is waiting because {why}.{count} "
+               f"{_ticket_label(incident)} is waiting because {why}.{how_many_wait} "
                f"It is assigned as soon as a solver on call has room.")
 
 
-def assign_on_creation(incident):
+def assign_on_creation(incident: Incident) -> User | None:
     """A brand new ticket. The reporter filing it is recorded as the author."""
     return assign_now(incident, incident.reported_by, incident.created_at)
 
 
-def assign_waiting(team, by=None, skip=None):
+def assign_waiting(team: Team, by: User | None = None, skip: Incident | None = None) -> int:
     """
     Every waiting ticket of this team gets another chance at the solvers
     on call right now. Runs every minute from the escalate command, and
@@ -288,7 +296,7 @@ def assign_waiting(team, by=None, skip=None):
     return count
 
 
-def assign_all_waiting():
+def assign_all_waiting() -> int:
     """Every team with a waiting ticket gets its queue handed out. Returns how many were assigned."""
     waiting_teams = Incident.objects.filter(
         status="open", assigned_to__isnull=True, is_deleted=False, is_unassigned_after_escalation=False,
@@ -297,29 +305,31 @@ def assign_all_waiting():
     return sum(assign_waiting(team) for team in Team.objects.filter(id__in=waiting_teams, is_active=True))
 
 
-def is_lead(user, team):
+def is_lead(user: User, team: Team) -> bool:
     """True when this user leads this team. One comparison, no query."""
     return team.lead_id == user.id
 
 
-def _full_name(user):
+def _full_name(user: User) -> str:
+    """A person's first and last name, or their email when they have no name."""
     return f"{user.first_name} {user.last_name}".strip() or user.email
 
 
-def _clock(t):
-    t = timezone.localtime(t)
-    return f"{t.hour}:{t.minute:02d}"
+def _clock(moment: datetime) -> str:
+    """The time of day in Chicago time, written like 9:05."""
+    moment = timezone.localtime(moment)
+    return f"{moment.hour}:{moment.minute:02d}"
 
 
-def _window(a, b):
+def _window(start: datetime, end: datetime) -> str:
     """A stretch of time in words, Chicago time: "Monday from 9:00 to 10:30"."""
-    a_local, b_local = timezone.localtime(a), timezone.localtime(b)
-    if a_local.date() == b_local.date():
-        return f"{a_local:%A} from {_clock(a)} to {_clock(b)}"
-    return f"{a_local:%A} {_clock(a)} to {b_local:%A} {_clock(b)}"
+    start_local, end_local = timezone.localtime(start), timezone.localtime(end)
+    if start_local.date() == end_local.date():
+        return f"{start_local:%A} from {_clock(start)} to {_clock(end)}"
+    return f"{start_local:%A} {_clock(start)} to {end_local:%A} {_clock(end)}"
 
 
-def _problem(what, a, b, from_now=False):
+def _problem(what: str, start: datetime, end: datetime, from_now: bool = False) -> str:
     """
     An error naming the day and the window, the way the spec asks:
     "Wednesday is missing coverage from 9:00 to 10:30", or across midnight
@@ -327,12 +337,12 @@ def _problem(what, a, b, from_now=False):
     opens at this very moment says "from now (22:11)" so nobody thinks the
     check looked into the past.
     """
-    a_local, b_local = timezone.localtime(a), timezone.localtime(b)
-    if a_local.date() == b_local.date():
-        opens = f"now, {_clock(a)}," if from_now else _clock(a)
-        return f"{a_local:%A} is {what} from {opens} to {_clock(b)}"
-    opens = f"now, {a_local:%A} {_clock(a)}," if from_now else f"{a_local:%A} {_clock(a)}"
-    return f"{what.capitalize()} from {opens} to {b_local:%A} {_clock(b)}"
+    start_local, end_local = timezone.localtime(start), timezone.localtime(end)
+    if start_local.date() == end_local.date():
+        opens = f"now, {_clock(start)}," if from_now else _clock(start)
+        return f"{start_local:%A} is {what} from {opens} to {_clock(end)}"
+    opens = f"now, {start_local:%A} {_clock(start)}," if from_now else f"{start_local:%A} {_clock(start)}"
+    return f"{what.capitalize()} from {opens} to {end_local:%A} {_clock(end)}"
 
 
 SCHEDULE = SETTINGS["on_call_schedule"]
@@ -341,22 +351,23 @@ MAX_SECONDARY_SHIFT = timedelta(hours=SCHEDULE["secondary_shift_max_hours"])
 SECONDARY_BREAK = timedelta(hours=SCHEDULE["rest_hours_between_secondary_shifts"])
 
 
-def _whole_hours(duration):
+def _whole_hours(duration: timedelta) -> int:
+    """How many full hours a stretch of time holds."""
     return int(duration.total_seconds() // 3600)
 
 
-def _hours(duration):
+def _hours(duration: timedelta) -> str:
     """ "1 hour", "12 hours". """
     count = _whole_hours(duration)
     return f"{count} hour{'' if count == 1 else 's'}"
 
 
-def _tickets(count):
+def _tickets(count: int) -> str:
     """ "1 ticket", "3 tickets". """
     return f"{count} ticket{'' if count == 1 else 's'}"
 
 
-def _solver_problems(shift, team):
+def _solver_problems(shift: Shift, team: Team) -> list[str]:
     """Why this person cannot take a shift on this team at all, as a list."""
     errors = []
     if not shift.solver.is_active:
@@ -368,14 +379,14 @@ def _solver_problems(shift, team):
     return errors
 
 
-def _already_on_call(clash):
+def _already_on_call(clash: Shift) -> str:
     """The sentence for a person who is on call somewhere else in the same hours."""
     role = "secondary on call" if clash.on_call_role == "secondary" else "on call"
     return (f"{_full_name(clash.solver)} is already {role} for {clash.team.name} "
             f"{_window(clash.starts_at, clash.ends_at)}")
 
 
-def validate_schedule(team, proposed, now=None):
+def validate_schedule(team: Team, proposed: Iterable[Shift], now: datetime | None = None) -> list[str]:
     """
     Check a team's whole future primary schedule and return the list of
     problems, empty when it is fine. Shifts that already ended are
@@ -393,8 +404,8 @@ def validate_schedule(team, proposed, now=None):
             errors.append(f"Shift on {timezone.localtime(shift.starts_at):%A} ends before it starts")
     # Inverted shifts are reported above and kept out of the other checks.
     # Shifts that already ended are history and kept out too.
-    shifts = sorted([s for s in proposed if s.ends_at > s.starts_at and s.ends_at > now],
-                    key=lambda s: s.starts_at)
+    shifts = sorted([shift for shift in proposed if shift.ends_at > shift.starts_at and shift.ends_at > now],
+                    key=lambda shift: shift.starts_at)
 
     for shift in shifts:
         if shift.ends_at - shift.starts_at > MAX_SHIFT:
@@ -435,7 +446,7 @@ def validate_schedule(team, proposed, now=None):
     return errors
 
 
-def validate_secondary(team, proposed, now=None):
+def validate_secondary(team: Team, proposed: Iterable[Shift], now: datetime | None = None) -> list[str]:
     """
     Check a team's future secondary shifts and return the list of
     problems, empty when it is fine. A secondary is optional, so hours
@@ -447,9 +458,9 @@ def validate_secondary(team, proposed, now=None):
     if now is None:
         now = timezone.now()
     errors = []
-    shifts = sorted([s for s in proposed if s.ends_at > s.starts_at and s.ends_at > now],
-                    key=lambda s: s.starts_at)
-    saved_ids = [s.id for s in proposed if s.id]
+    shifts = sorted([shift for shift in proposed if shift.ends_at > shift.starts_at and shift.ends_at > now],
+                    key=lambda shift: shift.starts_at)
+    saved_ids = [shift.id for shift in proposed if shift.id]
 
     for shift in shifts:
         name = _full_name(shift.solver)
@@ -464,10 +475,11 @@ def validate_secondary(team, proposed, now=None):
         if clash:
             errors.append(_already_on_call(clash))
         # Rest between this person's secondary shifts, on any team
-        others = [s for s in shifts if s is not shift and s.solver_id == shift.solver_id]
+        others = [other for other in shifts if other is not shift and other.solver_id == shift.solver_id]
         others += list(elsewhere.filter(on_call_role="secondary"))
         for other in others:
-            first, second = sorted((shift, other), key=lambda s: s.starts_at)
+            # The two shifts in time order, so the rest is what lies between the end of one and the start of the next
+            first, second = sorted((shift, other), key=lambda either: either.starts_at)
             rest = second.starts_at - first.ends_at
             if timedelta(0) <= rest < SECONDARY_BREAK:
                 errors.append(f"{name} needs a {_whole_hours(SECONDARY_BREAK)} hour break between secondary shifts: "
@@ -484,7 +496,7 @@ def validate_secondary(team, proposed, now=None):
     return list(dict.fromkeys(errors))
 
 
-def reassign(incident, new_solver, by):
+def reassign(incident: Incident, new_solver: User | None, by: User) -> str | None:
     """
     A team lead hands an active ticket to the primary or secondary solver
     on call for its team right now, and to nobody else, and only while
@@ -503,21 +515,21 @@ def reassign(incident, new_solver, by):
         return f"Nobody is on call for {team.name} right now"
     if new_solver not in on_call_solvers(team):
         return f"{_full_name(new_solver)} is not on call for {team.name} right now"
-    old = incident.assigned_to
-    if old == new_solver:
+    old_holder = incident.assigned_to
+    if old_holder == new_solver:
         return f"{_full_name(new_solver)} already has this ticket"
     held = active_ticket_count(new_solver)
     if held >= MAX_ACTIVE_TICKETS:
         return f"{_full_name(new_solver)} already holds {_tickets(held)}"
     _hand_to(incident, new_solver, by, "reassignment",
-             f"Reassigned from {_full_name(old) if old else 'nobody'} to {_full_name(new_solver)}",
+             f"Reassigned from {_full_name(old_holder) if old_holder else 'nobody'} to {_full_name(new_solver)}",
              "assigned", "was reassigned to you")
     # The solver who let go may now have room for a ticket that was waiting, on any team they cover
     assign_all_waiting()
     return None
 
 
-def ensure_policy(team):
+def ensure_policy(team: Team) -> None:
     """
     Every team has a policy. A team that has none gets the default one:
     the on-call solver, then the lead, each with the wait set in
@@ -535,7 +547,7 @@ def ensure_policy(team):
         ])
 
 
-def escalate_due(now=None):
+def escalate_due(now: datetime | None = None) -> int:
     """
     Runs once a minute. Looks at every Assigned ticket, works out how long
     it may wait at its current tier, and moves the ones that waited too
@@ -559,12 +571,12 @@ def escalate_due(now=None):
     return moved
 
 
-def _minutes(amount):
+def _minutes(amount: float) -> str:
     """A wait in words: 7.5 is "7.5 minutes", 5.0 is "5 minutes", 1 is "1 minute"."""
     return f"{amount:g} minute{'' if amount == 1 else 's'}"
 
 
-def _escalate_if_overdue(incident, now):
+def _escalate_if_overdue(incident: Incident, now: datetime) -> bool:
     """Move one Assigned ticket up if it has waited out its tier. True when it moved."""
     if incident.escalation_timer_started_at is None:
         # Assigned before the clock existed, so its wait starts now
@@ -572,10 +584,10 @@ def _escalate_if_overdue(incident, now):
         incident.save(update_fields=["escalation_timer_started_at"])
         return False
     ensure_policy(incident.assigned_team)
-    rows = list(incident.assigned_team.escalation_tiers.select_related("escalate_to_user").order_by("tier_number"))
+    all_tiers = list(incident.assigned_team.escalation_tiers.select_related("escalate_to_user").order_by("tier_number"))
     # Administration is not a tier anyone waits at. It only says how the policy ends.
-    tiers = [tier for tier in rows if tier.escalate_to != "administration"]
-    to_administration = len(tiers) < len(rows)
+    tiers = [tier for tier in all_tiers if tier.escalate_to != "administration"]
+    to_administration = len(tiers) < len(all_tiers)
     # escalation_level counts the tiers the ticket has left behind, so it is
     # the position of the tier it sits at. If the lead has shortened the
     # policy since, a ticket that was further along sits at the last tier.
@@ -587,7 +599,7 @@ def _escalate_if_overdue(incident, now):
     return True
 
 
-def _person_at(tier, team, holder):
+def _person_at(tier: EscalationTier, team: Team, holder: User | None) -> User | None:
     """
     Who a tier can give the ticket to right now, or None. Never the person
     who already holds it, never anyone deactivated or already holding
@@ -610,7 +622,8 @@ def _person_at(tier, team, holder):
     return None
 
 
-def _move_up(incident, tiers, position, minutes, now, to_administration=False):
+def _move_up(incident: Incident, tiers: list[EscalationTier], position: int, minutes: float, now: datetime,
+             to_administration: bool = False) -> None:
     """
     An overdue ticket leaves its tier for the first later tier that has
     somebody to take it. A tier with nobody available is passed over and
@@ -630,7 +643,7 @@ def _move_up(incident, tiers, position, minutes, now, to_administration=False):
 
     passed = []
 
-    def skipped():
+    def skipped() -> str:
         if not passed:
             return ""
         return f" {'Tiers' if len(passed) > 1 else 'Tier'} {' and '.join(passed)} had nobody available."

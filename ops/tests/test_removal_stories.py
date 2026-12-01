@@ -67,7 +67,7 @@ class WordingTests(TwoTeams):
         ticket = self.ticket()
         self.assertEqual(remove_ticket(ticket, self.admin, "x" * (MAX_REASON + 1)).messages,
                          [f"The reason can be at most {MAX_REASON} characters"])
-        self.assertTrue(remove_ticket(ticket, self.admin, "x" * MAX_REASON).ok)
+        self.assertTrue(remove_ticket(ticket, self.admin, "x" * MAX_REASON).succeeded)
 
 
 class RestoreTicketTests(TwoTeams):
@@ -77,7 +77,7 @@ class RestoreTicketTests(TwoTeams):
         # The removed ticket does not move with the others, and does not hold the team back
         self.assertEqual(move_services(self.team, self.other, self.admin).messages,
                          ["1 service and 0 unfinished tickets moved from Plumbing to Electrical."])
-        self.assertTrue(remove_team(self.team, self.admin).ok)
+        self.assertTrue(remove_team(self.team, self.admin).succeeded)
         self.assertEqual(restore_ticket(ticket, self.admin).messages, [f"Ticket #{ticket.pk} was restored."])
         ticket.refresh_from_db()
         self.assertEqual((ticket.assigned_team, ticket.assigned_to, ticket.status), (self.other, self.dee, "assigned"))
@@ -86,7 +86,7 @@ class RestoreTicketTests(TwoTeams):
         ticket = self.ticket(assigned_to=self.ann, status="in_progress")
         remove_ticket(ticket, self.admin, "by mistake")
         remove_service(self.service, self.admin)
-        self.assertTrue(remove_team(self.team, self.admin).ok)
+        self.assertTrue(remove_team(self.team, self.admin).succeeded)
         outcome = restore_ticket(ticket, self.admin)
         self.assertEqual(outcome.messages, [f"Ticket #{ticket.pk} was restored.",
                                             "No team handles its service now, so it will wait until one does."])
@@ -116,7 +116,7 @@ class RestoreTicketTests(TwoTeams):
     def test_a_ticket_with_no_team_is_removed_and_restored(self):
         lost = Incident.objects.create(title="Wallet", description="d", reported_by=self.reporter,
                                        service=Service.objects.create(name="Lost and Found"))
-        self.assertTrue(remove_ticket(lost, self.admin, "found").ok)
+        self.assertTrue(remove_ticket(lost, self.admin, "found").succeeded)
         outcome = restore_ticket(lost, self.admin)
         self.assertEqual(outcome.messages[1], "No team handles its service now, so it will wait until one does.")
         lost.refresh_from_db()
@@ -135,7 +135,7 @@ class RestoreTicketTests(TwoTeams):
 class HandoverTests(TwoTeams):
     def test_the_same_handover_twice_is_refused_the_second_time(self):
         self.rota()
-        self.assertTrue(transfer_shifts(self.ann, self.team, self.admin).ok)
+        self.assertTrue(transfer_shifts(self.ann, self.team, self.admin).succeeded)
         before = [(s.pk, s.solver_id, s.starts_at, s.ends_at) for s in Shift.objects.order_by("pk")]
         self.assertEqual(transfer_shifts(self.ann, self.team, self.admin).messages,
                          ["Ann Ames holds no upcoming shift on Plumbing"])
@@ -151,7 +151,7 @@ class HandoverTests(TwoTeams):
                                  ends_at=last.ends_at + timedelta(hours=8 * n + 8))
         self.assertIn("Bob Bell cannot take two shifts in a row on Plumbing", " ".join(validate_schedule(self.team, self.upcoming())))
         outcome = transfer_shifts(self.ann, self.team, self.admin)
-        self.assertTrue(outcome.ok, outcome.messages)
+        self.assertTrue(outcome.succeeded, outcome.messages)
         solvers = [shift.solver for shift in self.upcoming()]
         # Ann's shift went to Cy, and the two that were already wrong are exactly as they were
         self.assertEqual(solvers, [self.cy, self.bob, self.cy, self.bob, self.bob])
@@ -172,7 +172,7 @@ class HandoverTests(TwoTeams):
         self.assertEqual(Shift.objects.filter(solver=self.ann, ends_at__gt=timezone.now()).count(), 0)
         self.assertEqual([(s.pk, s.solver_id) for s in self.upcoming()], primaries)
         self.assertEqual(Notification.objects.filter(event="handover").count(), 0)
-        self.assertTrue(remove_user(self.ann, self.admin).ok)
+        self.assertTrue(remove_user(self.ann, self.admin).succeeded)
 
     def test_a_solver_on_two_teams_hands_over_each_team_before_being_removed(self):
         self.rota()
@@ -186,12 +186,12 @@ class HandoverTests(TwoTeams):
             "Ann Ames holds 1 upcoming shift on Electrical. Transfer it first.",
             "Ann Ames holds 3 upcoming shifts on Plumbing. Transfer them first.",
         ])
-        self.assertTrue(transfer_shifts(self.ann, self.team, self.admin).ok)
+        self.assertTrue(transfer_shifts(self.ann, self.team, self.admin).succeeded)
         self.assertEqual(remove_user(self.ann, self.admin).messages,
                          ["Ann Ames holds 1 upcoming shift on Electrical. Transfer it first."])
         outcome = transfer_shifts(self.ann, self.other, self.admin)
-        self.assertTrue(outcome.ok, outcome.messages)
-        self.assertTrue(remove_user(self.ann, self.admin).ok)
+        self.assertTrue(outcome.succeeded, outcome.messages)
+        self.assertTrue(remove_user(self.ann, self.admin).succeeded)
         for team in (self.team, self.other):
             self.assertEqual(validate_schedule(team, self.upcoming(team)), [])
 
@@ -205,7 +205,7 @@ class HandoverTests(TwoTeams):
         self.team.lead = self.ann
         self.team.save()
         mine = self.ticket(assigned_to=self.ann, status="in_progress")
-        self.assertTrue(leave_team(self.ann, self.team, self.admin).ok)
+        self.assertTrue(leave_team(self.ann, self.team, self.admin).succeeded)
         mine.refresh_from_db()
         self.assertEqual((mine.status, mine.assigned_to), ("in_progress", self.ann))
 
@@ -220,7 +220,7 @@ class StoryTests(TwoTeams):
         self.assertEqual((ticket.assigned_to, ticket.escalation_level), (self.lead, 1))
         self.assertEqual(remove_user(self.lead, self.admin).messages,
                          ["Lena Lead is the lead of Plumbing. Appoint a new lead first."])
-        self.assertTrue(appoint_lead(self.team, self.cy, self.admin).ok)
+        self.assertTrue(appoint_lead(self.team, self.cy, self.admin).succeeded)
         outcome = remove_user(self.lead, self.admin)
         self.assertEqual(outcome.messages, ["Lena Lead was removed and can no longer log in.",
                                             "1 ticket went back to waiting for a solver."])
@@ -252,12 +252,12 @@ class StoryTests(TwoTeams):
         self.rota()
         transfer_shifts(self.ann, self.team, self.admin)
         remove_user(self.ann, self.admin)
-        self.assertTrue(restore_user(self.ann, self.admin).ok)
+        self.assertTrue(restore_user(self.ann, self.admin).succeeded)
         self.assertTrue(TeamMember.objects.filter(user=self.ann, team=self.team).exists())
         self.assertEqual(holdings(self.ann), {"shifts": {}, "led": [], "tiers": []})
         # Removing them again needs nothing handed over, and restoring again works too
-        self.assertTrue(remove_user(self.ann, self.admin).ok)
-        self.assertTrue(restore_user(self.ann, self.admin).ok)
+        self.assertTrue(remove_user(self.ann, self.admin).succeeded)
+        self.assertTrue(restore_user(self.ann, self.admin).succeeded)
         self.ann.refresh_from_db()
         self.assertTrue(self.ann.is_active)
 
@@ -277,18 +277,18 @@ class StoryTests(TwoTeams):
         self.team.lead = None
         self.team.save()
         move_services(self.team, self.other, self.admin)
-        self.assertTrue(remove_team(self.team, self.admin).ok)
+        self.assertTrue(remove_team(self.team, self.admin).succeeded)
         self.assertEqual(restore_team(self.team, self.admin).messages, ["Plumbing has no active lead. Appoint one first."])
-        self.assertTrue(appoint_lead(self.team, self.bob, self.admin).ok)
-        self.assertTrue(restore_team(self.team, self.admin).ok)
+        self.assertTrue(appoint_lead(self.team, self.bob, self.admin).succeeded)
+        self.assertTrue(restore_team(self.team, self.admin).succeeded)
 
     def test_a_service_restored_after_its_team_came_back_is_offered_again(self):
         remove_service(self.service, self.admin)
-        self.assertTrue(remove_team(self.team, self.admin).ok)
+        self.assertTrue(remove_team(self.team, self.admin).succeeded)
         self.assertEqual(restore_service(self.service, self.admin).messages,
                          ["Pipes belongs to Plumbing, which was removed. Restore that team first."])
-        self.assertTrue(restore_team(self.team, self.admin).ok)
-        self.assertTrue(restore_service(self.service, self.admin).ok)
+        self.assertTrue(restore_team(self.team, self.admin).succeeded)
+        self.assertTrue(restore_service(self.service, self.admin).succeeded)
         self.client.login(username="r@x.com", password=GOOD_PASSWORD)
         self.assertContains(self.client.get("/incidents/form"), "Pipes")
 

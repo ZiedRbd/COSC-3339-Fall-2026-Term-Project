@@ -6,7 +6,7 @@ from django.core.mail import send_mail
 from django.utils import timezone
 
 from .json_settings import SETTINGS
-from .models import Notification, User
+from .models import Incident, Notification, User
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +16,7 @@ MAIL_PAUSE = timedelta(minutes=SETTINGS["notifications"]["minutes_email_is_pause
 _mail_paused_until = None
 
 
-def pause_email(minutes):
+def pause_email(minutes: int) -> None:
     """
     Skip email in this process for this long. Notification rows are still
     written. The load test uses it so that measuring a page never sends
@@ -26,7 +26,7 @@ def pause_email(minutes):
     _mail_paused_until = timezone.now() + timedelta(minutes=minutes)
 
 
-def notify(user, incident, event, message):
+def notify(user: User | None, incident: Incident | None, event: str, message: str) -> Notification | None:
     """
     One row in the Notification table, which the bell counts, and the same
     words by email. The row is written first. A mail server that is down
@@ -39,14 +39,14 @@ def notify(user, incident, event, message):
     if user is None or not user.is_active:
         return None
 
-    note = Notification.objects.create(user = user, incident=incident, event=event, message=message)
+    notification = Notification.objects.create(user = user, incident=incident, event=event, message=message)
     now = timezone.now()
     if not user.email or (_mail_paused_until and now < _mail_paused_until):
-        return note
+        return notification
     # The subject is built from the ticket number and a fixed label, never
     # from text a user typed, and differs per event so mail clients do not
     # fold the messages about one ticket into each other.
-    subject = f"CampusDesk ticket #{incident.pk}: {note.get_event_display()}" if incident else "CampusDesk"
+    subject = f"CampusDesk ticket #{incident.pk}: {notification.get_event_display()}" if incident else "CampusDesk"
     try:
         send_mail(
             subject=subject,
@@ -60,12 +60,12 @@ def notify(user, incident, event, message):
         _mail_paused_until = now + MAIL_PAUSE
         logger.exception("Email to %s about %s failed. Email is paused for %s minutes.",
                          user.email, subject, MAIL_PAUSE.seconds // 60)
-        return note
-    note.emailed_at = timezone.now()
-    note.save(update_fields=["emailed_at"])
-    return note
+        return notification
+    notification.emailed_at = timezone.now()
+    notification.save(update_fields=["emailed_at"])
+    return notification
 
-def audit_report(user, incident, event, message):
+def audit_report(user: User, incident: Incident, event: str, message: str) -> None:
     """user = auditor who reported"""
     admins = User.objects.filter(is_superuser=True, is_active=True)
     for admin in admins:

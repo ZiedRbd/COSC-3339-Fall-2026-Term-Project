@@ -415,8 +415,8 @@ class ReasonLengthTests(Campus):
         for act in (self.closed_by_override, self.removed):
             with self.subTest(act=act.__name__):
                 self.assertEqual(act("abcd").messages, ["The reason needs at least 5 characters"])
-                self.assertTrue(act("abcde").ok)
-                self.assertTrue(act("x" * 500).ok)
+                self.assertTrue(act("abcde").succeeded)
+                self.assertTrue(act("x" * 500).succeeded)
                 self.assertEqual(act("x" * 501).messages, ["The reason can be at most 500 characters"])
 
     def test_spaces_do_not_count_towards_the_shortest_reason(self):
@@ -427,8 +427,8 @@ class ReasonLengthTests(Campus):
             with self.subTest(act=act.__name__), mock.patch.object(module, "MIN_REASON", 10), \
                     mock.patch.object(module, "MAX_REASON", 20):
                 self.assertEqual(act("123456789").messages, ["The reason needs at least 10 characters"])
-                self.assertTrue(act("1234567890").ok)
-                self.assertTrue(act("x" * 20).ok)
+                self.assertTrue(act("1234567890").succeeded)
+                self.assertTrue(act("x" * 20).succeeded)
                 self.assertEqual(act("x" * 21).messages, ["The reason can be at most 20 characters"])
 
     def test_the_dialog_does_not_warn_before_the_reason_is_long_enough(self):

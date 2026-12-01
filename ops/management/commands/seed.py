@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.core.management.base import BaseCommand
 
 from ops.buildings import best_match
@@ -19,14 +21,14 @@ PASSWORD = "Demo!Pass1"
 class Command(BaseCommand):
     help = "Load demo teams, services, users (6 reporters + 10 solvers), and incidents"
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         teams = {}
-        for name, desc in [
+        for name, description in [
             ("Plumbing", "Water, drains, restrooms, and leaks"),
             ("Electrical", "Lighting, outlets, and power"),
             ("IT Support", "Wi-Fi, printing, and classroom technology"),
         ]:
-            teams[name], _ = Team.objects.get_or_create(name=name, defaults={"description": desc})
+            teams[name], _ = Team.objects.get_or_create(name=name, defaults={"description": description})
 
         # Every team starts with the same escalation policy: the on-call
         # solver has five minutes, then the lead has ten, then the ticket
@@ -35,7 +37,7 @@ class Command(BaseCommand):
             ensure_policy(team)
 
         services = {}
-        for name, desc, team, crit in [
+        for name, description, team, criticality in [
             ("Restroom Plumbing", "Leaks, clogs, and broken fixtures", "Plumbing", "high"),
             ("Water Fountains", "Fountains and bottle fillers", "Plumbing", "low"),
             ("Classroom Lighting", "Burned out or flickering lights", "Electrical", "medium"),
@@ -47,16 +49,16 @@ class Command(BaseCommand):
         ]:
             services[name], _ = Service.objects.get_or_create(
                 name=name, defaults={
-                    "description": desc, "owning_team": teams[team] if team else None, "criticality": crit,
+                    "description": description, "owning_team": teams[team] if team else None, "criticality": criticality,
                 }
             )
 
-        def make_user(email, first, last, role, team=None):
+        def make_user(email: str, first_name: str, last_name: str, role: str, team: str | None = None) -> User:
             user = User.objects.filter(email=email).first()
             if not user:
                 user = User.objects.create_user(
                     username=email, email=email, password=PASSWORD,
-                    first_name=first, last_name=last,
+                    first_name=first_name, last_name=last_name,
                 )
             user.role = role
             user.save()
@@ -144,12 +146,12 @@ class Command(BaseCommand):
         # The campus list arrives with the migrations; each ticket points at one of its buildings
         campus = list(Building.objects.filter(is_active=True))
 
-        def path_to(target):
+        def path_to(target: str) -> list[str]:
             """The ordered list of statuses to reach target from open."""
             order = ["open", "assigned", "in_progress", "resolved", "closed"]
             return order[1:order.index(target) + 1]
 
-        for n, (idx, title, service_name, severity, building, room, final) in enumerate(tickets):
+        for ticket_position, (reporter_position, title, service_name, severity, building, room, final) in enumerate(tickets):
             service = services[service_name]
             team = service.owning_team
             incident, created = Incident.objects.get_or_create(
@@ -157,7 +159,7 @@ class Command(BaseCommand):
                 defaults={
                     "description": f"Reported issue: {title.lower()}.",
                     "service": service,
-                    "reported_by": reporters[idx],
+                    "reported_by": reporters[reporter_position],
                     "assigned_team": team,
                     "priority": severity,
                     "building": best_match(building, campus),
@@ -167,17 +169,17 @@ class Command(BaseCommand):
             if not created:
                 continue
             routed = f" and routed to {team.name}" if team else ""
-            log_event(incident, reporters[idx], "created", f"Ticket created{routed}")
+            log_event(incident, reporters[reporter_position], "created", f"Ticket created{routed}")
             if final == "open":
                 # Exactly what happens to a real ticket: nobody on call yet, so it
                 # waits. seed_shifts hands it out once the week is covered.
                 assign_on_creation(incident)
                 continue
             # Walk the ticket to its final status as one of the team's solvers
-            solver = members[team.name][n % 3]
+            solver = members[team.name][ticket_position % 3]
             incident.assigned_to = solver
             incident.save()
-            log_event(incident, reporters[idx], "assignment",
+            log_event(incident, reporters[reporter_position], "assignment",
                       f"Assigned to {solver.first_name} {solver.last_name}, on call for {team.name}",
                       new_assignee=solver)
             for status in path_to(final):

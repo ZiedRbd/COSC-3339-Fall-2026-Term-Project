@@ -1,10 +1,13 @@
+from datetime import datetime
+from typing import Any
 from uuid import uuid4
 
 from django import forms
+from django.core.files.uploadedfile import UploadedFile
 from django.utils import timezone
 
 from .json_settings import SETTINGS, SEVERITIES, picture_format_names
-from .models import Building, EscalationTier, Service, Shift, User
+from .models import Building, EscalationTier, Service, Shift, Team, User
 
 ACCOUNTS = SETTINGS["accounts"]
 TICKETS = SETTINGS["tickets"]
@@ -37,36 +40,36 @@ class RegisterForm(forms.Form):
 
     # Django calls clean_<field> automatically while validating that field.
     # All failing rules are reported together rather than one at a time.
-    def clean_password(self):
-        pw_errors = []
-        pw = self.cleaned_data.get("password", "")
+    def clean_password(self) -> str:
+        password_errors = []
+        password = self.cleaned_data.get("password", "")
 
-        if ACCOUNTS["password_needs_an_uppercase_letter"] and not any(c.isupper() for c in pw):
-            pw_errors.append(forms.ValidationError("Password needs an uppercase letter"))
-        if ACCOUNTS["password_needs_a_lowercase_letter"] and not any(c.islower() for c in pw):
-            pw_errors.append(forms.ValidationError("Password needs a lowercase letter"))
-        if ACCOUNTS["password_needs_a_number"] and not any(c.isdigit() for c in pw):
-            pw_errors.append(forms.ValidationError("Password needs a number"))
-        if ACCOUNTS["password_needs_a_symbol"] and not any(not c.isalnum() for c in pw):
-            pw_errors.append(forms.ValidationError("Password needs a symbol"))
+        if ACCOUNTS["password_needs_an_uppercase_letter"] and not any(character.isupper() for character in password):
+            password_errors.append(forms.ValidationError("Password needs an uppercase letter"))
+        if ACCOUNTS["password_needs_a_lowercase_letter"] and not any(character.islower() for character in password):
+            password_errors.append(forms.ValidationError("Password needs a lowercase letter"))
+        if ACCOUNTS["password_needs_a_number"] and not any(character.isdigit() for character in password):
+            password_errors.append(forms.ValidationError("Password needs a number"))
+        if ACCOUNTS["password_needs_a_symbol"] and not any(not character.isalnum() for character in password):
+            password_errors.append(forms.ValidationError("Password needs a symbol"))
 
-        if pw_errors:
-            raise forms.ValidationError(pw_errors)
+        if password_errors:
+            raise forms.ValidationError(password_errors)
 
-        return pw
+        return password
 
     # Runs after every field has been cleaned. Compares the two passwords
     # only if both survived their own validation.
-    def clean(self):
-        data = super().clean()
-        pw, pw2 = data.get("password"), data.get("password2")
-        if pw and pw2 and pw != pw2:
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean()
+        password, password_again = cleaned.get("password"), cleaned.get("password2")
+        if password and password_again and password != password_again:
             self.add_error("password2", "Passwords do not match")
-        return data
+        return cleaned
 
     # Emails are stored lowercase so the same address cannot register twice
     # with different capitalization.
-    def clean_email(self):
+    def clean_email(self) -> str:
         email = self.cleaned_data["email"].lower()
         if User.objects.filter(email=email).exists():
             raise forms.ValidationError("This email is already registered")
@@ -122,7 +125,8 @@ class IncidentForm(forms.Form):
         ],
     )
 
-    def __init__(self, *args, keep=None, keep_building=None, **kwargs):
+    def __init__(self, *args: Any, keep: Service | None = None, keep_building: Building | None = None,
+                 **kwargs: Any) -> None:
         """
         `keep` and `keep_building` are the service and the building of the
         ticket being edited. They stay valid choices after they are removed,
@@ -144,12 +148,12 @@ class DateAndHourWidget(forms.MultiWidget):
     A date picker next to a 24-hour clock dropdown (00:00 to 23:00), so a
     shift time reads 16:00 and never 4:00 PM. Posts as name_0 and name_1.
     """
-    def __init__(self, attrs=None):
-        hours = [(f"{h:02d}:00", f"{h:02d}:00") for h in range(24)]
+    def __init__(self, attrs: dict[str, Any] | None = None) -> None:
+        hours = [(f"{hour:02d}:00", f"{hour:02d}:00") for hour in range(24)]
         super().__init__([forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
                           forms.Select(choices=hours)], attrs)
 
-    def decompress(self, value):
+    def decompress(self, value: datetime | None) -> list[Any]:
         """Split a stored instant into the local date and HH:MM the two inputs show."""
         if value:
             local = timezone.localtime(value)
@@ -174,23 +178,23 @@ class ShiftForm(forms.ModelForm):
         help_texts = {"on_call_role": "Primary is required around the clock. Secondary is optional "
                                       f"and takes tickets once the primary holds {TICKETS['max_tickets_a_solver_can_hold']}."}
 
-    def __init__(self, team, *args, **kwargs):
+    def __init__(self, team: Team, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         # Left out, a shift is primary. An existing shift keeps its role.
         self.fields["on_call_role"].required = False
         self.fields["on_call_role"].disabled = bool(self.instance.pk)
         self.fields["solver"].queryset = User.objects.filter(
             teammember__team=team, role="solver", is_active=True).order_by("first_name", "last_name")
-        self.fields["solver"].label_from_instance = lambda u: f"{u.first_name} {u.last_name}"
+        self.fields["solver"].label_from_instance = lambda solver: f"{solver.first_name} {solver.last_name}"
 
-    def clean_on_call_role(self):
+    def clean_on_call_role(self) -> str:
         return self.cleaned_data.get("on_call_role") or "primary"
 
-    def clean(self):
-        data = super().clean()
-        starts_at, ends_at = data.get("starts_at"), data.get("ends_at")
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean()
+        starts_at, ends_at = cleaned.get("starts_at"), cleaned.get("ends_at")
         if not (starts_at and ends_at):
-            return data
+            return cleaned
         # A shift may begin in the hour that is running now, not earlier. A shift
         # that already started keeps its start when the lead edits something else.
         this_hour = timezone.now().replace(minute=0, second=0, microsecond=0)
@@ -201,7 +205,7 @@ class ShiftForm(forms.ModelForm):
             self.add_error("ends_at", "That shift is already over. Shifts can only be added for the future.")
         elif starts_at < this_hour and starts_at != original_start:
             self.add_error("starts_at", "A shift cannot start in the past")
-        return data
+        return cleaned
 
 
 MAX_AVATAR_BYTES = ACCOUNTS["profile_picture_max_megabytes"] * 1024 * 1024
@@ -221,8 +225,10 @@ class AvatarForm(forms.ModelForm):
         model = User
         fields = ["avatar"]
 
-    def clean_avatar(self):
+    def clean_avatar(self) -> UploadedFile:
         picture = self.cleaned_data.get("avatar")
+        # Django has already opened an uploaded picture and put the result on .image.
+        # Without it, nothing new was uploaded.
         if not picture or not hasattr(picture, "image"):
             raise forms.ValidationError("Choose a picture to upload")
         if picture.size > MAX_AVATAR_BYTES:
@@ -230,6 +236,7 @@ class AvatarForm(forms.ModelForm):
         extension = AVATAR_FORMATS.get(picture.image.format)
         if extension is None:
             raise forms.ValidationError(f"Upload a {picture_format_names()} picture")
+        # A new random name for every upload, so a browser never shows the old picture from its cache
         picture.name = f"user-{self.instance.pk}-{uuid4().hex[:12]}{extension}"
         return picture
 
@@ -258,7 +265,7 @@ class EscalationTierForm(forms.ModelForm):
         model = EscalationTier
         fields = ["wait_minutes"]
 
-    def __init__(self, team, *args, **kwargs):
+    def __init__(self, team: Team, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         tier = self.instance
         # Let the server, not the browser, explain why -2 is refused
@@ -271,8 +278,8 @@ class EscalationTierForm(forms.ModelForm):
         if tier.pk and tier.tier_number == 1:
             del self.fields["target"]
             return
-        lead = f"Team lead: {team.lead.first_name} {team.lead.last_name}" if team.lead else "Team lead"
-        choices = [("lead", lead)]
+        lead_label = f"Team lead: {team.lead.first_name} {team.lead.last_name}" if team.lead else "Team lead"
+        choices = [("lead", lead_label)]
         for person in User.objects.filter(teammember__team=team, role="solver", is_active=True).order_by(
                 "first_name", "last_name"):
             choices.append((f"user:{person.pk}", f"{person.first_name} {person.last_name}"))
@@ -288,19 +295,20 @@ class EscalationTierForm(forms.ModelForm):
         self.fields["target"].choices = choices
         self.fields["target"].error_messages["invalid_choice"] = TARGET_ERROR
 
-    def clean_wait_minutes(self):
+    def clean_wait_minutes(self) -> int:
         # "1_0", "+5" and "5.0" all read as numbers to Python. Only plain digits are a whole number here.
         typed = str(self.data.get(self.add_prefix("wait_minutes"), "")).strip()
         if not (typed.isascii() and typed.isdigit()):
             raise forms.ValidationError(WAIT_ERROR)
         return self.cleaned_data["wait_minutes"]
 
-    def save(self, commit=True):
+    def save(self, commit: bool = True) -> EscalationTier:
         tier = super().save(commit=False)
         target = self.cleaned_data.get("target")
         if target == "lead":
             tier.escalate_to, tier.escalate_to_user = "lead", None
         elif target:
+            # A person is posted as "user:12", and the number after the colon is their id
             tier.escalate_to, tier.escalate_to_user_id = "user", int(target.split(":")[1])
         if commit:
             tier.save()
