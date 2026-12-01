@@ -12,20 +12,23 @@ escalation tier each have their own handover below, and remove_user
 refuses until all three are done. A team hands its services to another
 team in the same way before it can go.
 
-Every function returns an Outcome: ok says whether it happened, and
+Every function returns an Outcome: succeeded says whether it happened, and
 messages holds the sentences saying what was done or why it was refused,
 ready to show on a page. Each one checks everything first and only then
 writes, so a refusal never leaves half a change behind.
 """
 from collections import Counter
+from datetime import datetime
+from typing import Any
 
 from django.db import transaction
+from django.db.models import Model
 from django.utils import timezone
 
 from .access import is_admin
-from .models import EscalationTier, Incident, Service, Shift, Team, TeamMember, User
+from .models import Building, EscalationTier, Incident, Service, Shift, Team, TeamMember, User
 from .notifications import notify
-from .outcome import done, refused
+from .outcome import Outcome, done, refused
 from .scheduling import (_full_name, _ticket_label, _window, assign_all_waiting, assign_waiting, release_to_queue,
                          team_for, validate_schedule)
 from .timeline import MAX_REASON, MIN_REASON, clean_reason, log_event
@@ -33,19 +36,21 @@ from .timeline import MAX_REASON, MIN_REASON, clean_reason, log_event
 UNFINISHED = ("open", "assigned", "in_progress")
 HELD = ("assigned", "in_progress")
 ADMIN_ONLY = "Only an administrator can do this"
+# Every kind of row that can be removed and restored
+Removable = User | Team | Service | Building | Incident
 
 
-def _count(number, word):
+def _count(number: int, word: str) -> str:
     """ "1 shift", "3 shifts". """
     return f"{number} {word}" if number == 1 else f"{number} {word}s"
 
 
-def _it(number):
+def _it(number: int) -> str:
     """ "it" for one thing, "them" for several. """
     return "it" if number == 1 else "them"
 
 
-def _lock(row):
+def _lock(row: Model) -> None:
     """
     Wait for anyone else who is changing this row right now, then read it
     again. Two people pressing the same button at the same moment are
@@ -55,13 +60,13 @@ def _lock(row):
     row.refresh_from_db()
 
 
-def _mark_removed(row, by):
+def _mark_removed(row: Removable, by: User) -> None:
     """Who removed this row and when. The caller sets the flag and saves."""
     row.removed_by = by
     row.removed_at = timezone.now()
 
 
-def _mark_restored(row):
+def _mark_restored(row: Removable) -> None:
     row.removed_by = None
     row.removed_at = None
 
@@ -69,7 +74,7 @@ def _mark_restored(row):
 # ── What a user holds ─────────────────────────────────────────────────
 
 
-def holdings(user, team=None):
+def holdings(user: User, team: Team | None = None) -> dict[str, Any]:
     """
     What other people depend on this user for, on one team or on every
     team: upcoming shifts as {team: how many}, the teams they lead, and
@@ -84,13 +89,13 @@ def holdings(user, team=None):
         shifts, led, tiers = shifts.filter(team=team), led.filter(pk=team.pk), tiers.filter(team=team)
     by_team = Counter(shift.team for shift in shifts.select_related("team"))
     return {
-        "shifts": dict(sorted(by_team.items(), key=lambda item: item[0].name)),
+        "shifts": dict(sorted(by_team.items(), key=lambda team_and_count: team_and_count[0].name)),
         "led": list(led.order_by("name")),
         "tiers": list(tiers.select_related("team").order_by("team__name", "tier_number")),
     }
 
 
-def _what_is_held(user, held, lead=True):
+def _what_is_held(user: User, held: dict[str, Any], lead: bool = True) -> list[str]:
     """One sentence for each thing that has to be handed over first."""
     name = _full_name(user)
     messages = [f"{name} holds {_count(count, 'upcoming shift')} on {team.name}. Transfer {_it(count)} first."
@@ -105,20 +110,20 @@ def _what_is_held(user, held, lead=True):
 # ── The three handovers ───────────────────────────────────────────────
 
 
-def _others_on(team, user):
+def _others_on(team: Team, user: User) -> list[User]:
     """The team's other active solvers, in name order."""
     return list(User.objects.filter(teammember__team=team, role="solver", is_active=True)
                 .exclude(pk=user.pk).order_by("first_name", "last_name", "pk"))
 
 
-def _busy_elsewhere(solver, team, starts_at, ends_at):
+def _busy_elsewhere(solver: User, team: Team, starts_at: datetime, ends_at: datetime) -> bool:
     """True when this solver is on call for another team, or secondary on this one, in these hours."""
     return (Shift.objects.filter(solver=solver, starts_at__lt=ends_at, ends_at__gt=starts_at, team__is_active=True)
             .exclude(team=team, on_call_role="primary").exists())
 
 
 @transaction.atomic
-def transfer_shifts(user, team, by, prefer=None):
+def transfer_shifts(user: User, team: Team, by: User, prefer: User | None = None) -> Outcome:
     """
     The team's other solvers take over this user's upcoming primary
     shifts, so the team stays covered around the clock.
@@ -180,6 +185,8 @@ def transfer_shifts(user, team, by, prefer=None):
                                f"its schedule first.")
             # Whoever has the shift right after this one would end up with two in a row
             next_up = following.solver_id if following is not None and following.starts_at == shift.ends_at else None
+            # The key is three things compared in turn. False sorts before True, so someone who does not
+            # have the next shift comes first; then whoever has been given the fewest; then name order.
             shift.solver = prefer if prefer in free else min(
                 free, key=lambda solver: (solver.pk == next_up, given[solver], pool.index(solver)))
             given[shift.solver] += 1
@@ -218,7 +225,7 @@ def transfer_shifts(user, team, by, prefer=None):
 
 
 @transaction.atomic
-def appoint_lead(team, new_lead, by):
+def appoint_lead(team: Team, new_lead: User | None, by: User) -> Outcome:
     """The team gets a new lead, who must be an active solver. Each team has exactly one."""
     if not is_admin(by):
         return refused(ADMIN_ONLY)
@@ -239,7 +246,7 @@ def appoint_lead(team, new_lead, by):
 
 
 @transaction.atomic
-def replace_in_tier(tier, new_person, by):
+def replace_in_tier(tier: EscalationTier, new_person: User | None, by: User) -> Outcome:
     """An escalation tier that names one person names another solver on the same team instead."""
     if not is_admin(by):
         return refused(ADMIN_ONLY)
@@ -264,7 +271,7 @@ def replace_in_tier(tier, new_person, by):
 
 
 @transaction.atomic
-def remove_user(user, by):
+def remove_user(user: User, by: User) -> Outcome:
     """
     The account can no longer log in, and its email stays taken. Refused
     while the user still holds a shift, leads a team or is named in a
@@ -300,7 +307,7 @@ def remove_user(user, by):
 
 
 @transaction.atomic
-def restore_user(user, by):
+def restore_user(user: User, by: User) -> Outcome:
     """The account can log in again. What it handed over stays with whoever took it."""
     if not is_admin(by):
         return refused(ADMIN_ONLY)
@@ -318,7 +325,7 @@ def restore_user(user, by):
 
 
 @transaction.atomic
-def leave_team(user, team, by):
+def leave_team(user: User, team: Team, by: User) -> Outcome:
     """
     A solver comes off one team. The same rule as a removal, for that
     team only: their shifts and tiers there are handed over first. A lead
@@ -359,7 +366,7 @@ def leave_team(user, team, by):
 
 
 @transaction.atomic
-def remove_service(service, by):
+def remove_service(service: Service, by: User) -> Outcome:
     """No new ticket can be filed against it. The tickets it already has carry on."""
     if not is_admin(by):
         return refused(ADMIN_ONLY)
@@ -380,7 +387,7 @@ def remove_service(service, by):
 
 
 @transaction.atomic
-def restore_service(service, by):
+def restore_service(service: Service, by: User) -> Outcome:
     """Tickets can be filed against it again, as long as the team that owns it is still there."""
     if not is_admin(by):
         return refused(ADMIN_ONLY)
@@ -397,7 +404,7 @@ def restore_service(service, by):
 
 
 @transaction.atomic
-def remove_building(building, by):
+def remove_building(building: Building, by: User) -> Outcome:
     """It leaves the ticket form. Tickets that point at it keep it."""
     if not is_admin(by):
         return refused(ADMIN_ONLY)
@@ -411,7 +418,7 @@ def remove_building(building, by):
 
 
 @transaction.atomic
-def restore_building(building, by):
+def restore_building(building: Building, by: User) -> Outcome:
     """It is offered on the ticket form again."""
     if not is_admin(by):
         return refused(ADMIN_ONLY)
@@ -424,7 +431,7 @@ def restore_building(building, by):
     return done(f"{building.name} was restored.")
 
 
-def _move_tickets(tickets, team, to_team, by):
+def _move_tickets(tickets: list[Incident], team: Team, to_team: Team, by: User) -> None:
     """
     Unfinished tickets follow their service from one team to another and
     wait in its queue. Whoever held one is told they no longer do.
@@ -442,7 +449,7 @@ def _move_tickets(tickets, team, to_team, by):
 
 
 @transaction.atomic
-def move_services(team, to_team, by):
+def move_services(team: Team, to_team: Team | None, by: User) -> Outcome:
     """
     A team's handover: its services go to another team, the removed ones
     too, and its unfinished tickets follow them into that team's queue.
@@ -469,7 +476,7 @@ def move_services(team, to_team, by):
 
 
 @transaction.atomic
-def remove_team(team, by):
+def remove_team(team: Team, by: User) -> Outcome:
     """
     Refused while the team still owns a service or has an unfinished
     ticket. The team keeps its members, its policy and the shifts that
@@ -509,7 +516,7 @@ def remove_team(team, by):
 
 
 @transaction.atomic
-def restore_team(team, by):
+def restore_team(team: Team, by: User) -> Outcome:
     """
     The team is back with its members, its policy and the services it
     handed over, and with no schedule: its lead has to lay one. The
@@ -577,7 +584,7 @@ def restore_team(team, by):
 
 
 @transaction.atomic
-def remove_ticket(incident, by, reason):
+def remove_ticket(incident: Incident, by: User, reason: str | None) -> Outcome:
     """An administrator deletes a ticket at any status. A reason is required and goes on the timeline."""
     if not is_admin(by):
         return refused(ADMIN_ONLY)
@@ -609,7 +616,7 @@ def remove_ticket(incident, by, reason):
     return done(f"Ticket #{incident.pk} was removed.")
 
 
-def _tell_reporter_it_is_back(incident, by):
+def _tell_reporter_it_is_back(incident: Incident, by: User) -> None:
     """The reporter was told their ticket was removed, so they are told it is back."""
     if incident.reported_by_id != by.pk:
         notify(incident.reported_by, incident, "override",
@@ -617,7 +624,7 @@ def _tell_reporter_it_is_back(incident, by):
 
 
 @transaction.atomic
-def restore_ticket(incident, by):
+def restore_ticket(incident: Incident, by: User) -> Outcome:
     """
     The ticket is back on every list. One that somebody was working on
     goes back to waiting, and the queue hands it out again, so nobody

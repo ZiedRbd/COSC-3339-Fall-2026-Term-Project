@@ -28,7 +28,7 @@ class User(AbstractUser):
     )
 
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.email
 
 
@@ -52,7 +52,7 @@ class Team(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
 
@@ -67,7 +67,7 @@ class TeamMember(models.Model):
         # The same user cannot be added to the same team twice
         unique_together = ["user", "team"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.user} in {self.team}"
 
 
@@ -93,7 +93,7 @@ class Service(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
 
@@ -122,7 +122,7 @@ class Building(models.Model):
     class Meta:
         ordering = ["name"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
 
@@ -190,11 +190,11 @@ class Incident(models.Model):
             )
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.title
 
     @property
-    def building_name(self):
+    def building_name(self) -> str:
         """The building's name from the campus list, or what was typed before the list existed."""
         return self.building.name if self.building_id else self.building_typed
 
@@ -225,7 +225,7 @@ class IncidentUpdate(models.Model):
         # Analytics count entries of one kind inside a span of time
         indexes = [models.Index(fields=["update_type", "created_at"])]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"Update on {self.incident}"
 
 
@@ -255,7 +255,7 @@ class Shift(models.Model):
             )
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.solver} {self.on_call_role} on call for {self.team}"
 
 
@@ -296,7 +296,7 @@ class EscalationTier(models.Model):
             ),
         ]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.team} tier {self.tier_number}: {self.get_escalate_to_display()}"
 
 
@@ -328,5 +328,5 @@ class Notification(models.Model):
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["user", "read_at"])]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.get_event_display()} for {self.user}"

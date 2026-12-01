@@ -6,6 +6,8 @@ else is touched.
 
     python manage.py seed_checkpoint
 """
+from typing import Any
+
 from django.core.management.base import BaseCommand
 
 from ops.management.commands.seed import PASSWORD
@@ -21,7 +23,7 @@ ACCOUNTS = [
 class Command(BaseCommand):
     help = "Adds the demo administrator and the demo auditor when they are missing."
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         for email, first_name, last_name, role, administrator in ACCOUNTS:
             if User.objects.filter(email=email).exists():
                 self.stdout.write(f"{email} is already there, left as it is")

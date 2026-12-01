@@ -4,8 +4,8 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import F, Prefetch, Q
-from django.http import Http404
+from django.db.models import F, Prefetch, Q, QuerySet
+from django.http import Http404, HttpRequest, HttpResponse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.shortcuts import get_object_or_404, redirect, render
@@ -23,19 +23,19 @@ from .scheduling import (MAX_ACTIVE_TICKETS, active_ticket_count, assign_all_wai
                          validate_schedule, validate_secondary, who_is_on_call, who_is_secondary_on_call)
 from .timeline import log_event
 
-def home(request):
+def home(request: HttpRequest) -> HttpResponse:
     """Public landing page."""
     return render(request, "home.html")
 
 
-def logout_view(request):
+def logout_view(request: HttpRequest) -> HttpResponse:
     """End the session and return to the home page."""
     logout(request)
     return redirect("home")
 
 
 @never_cache
-def login_page(request):
+def login_page(request: HttpRequest) -> HttpResponse:
     """
     GET shows the login form. POST checks the email and password;
     on success the user is signed in and sent to the incident list,
@@ -57,7 +57,7 @@ def login_page(request):
     return render(request, "login.html", {"form": form})
 
 
-def services(request):
+def services(request: HttpRequest) -> HttpResponse:
     """
     List every team with its active services. The services are
     prefetched and attached to each team as `active_services` so the
@@ -73,7 +73,7 @@ def services(request):
 
 
 @never_cache
-def register(request):
+def register(request: HttpRequest) -> HttpResponse:
     """
     GET shows the registration form. POST validates it; on success the
     user is created with a hashed password and sent to the login page,
@@ -98,13 +98,13 @@ def register(request):
 
 
 @login_required
-def landing(request):
+def landing(request: HttpRequest) -> HttpResponse:
     """Dashboard shown after sign in with links to file or view tickets."""
     return render(request, "incidents/landing.html")
 
 ALLOWED_ROLES = ["solver", "auditor"]
 @login_required
-def incident_list(request):
+def incident_list(request: HttpRequest) -> HttpResponse:
     """
     Active incidents, newest first. Solvers see tickets assigned to any
     team they are on or lead. Reporters see their own on their profile.
@@ -134,10 +134,12 @@ def incident_list(request):
         )
     with_administration = set(EscalationTier.objects.filter(
     team_id__in=team_ids | led_ids, escalate_to="administration").values_list("team_id", flat=True))
-    for i in incidents:
-        i.next_states = ALLOWED_TRANSITIONS.get(i.status, [])
-        i.can_transition = _can_transition(request.user, i)
-        i.to_administration = i.assigned_team_id in with_administration
+    # What each row of the list needs: the status buttons this user may press on it, and whether an
+    # unassigned ticket ended at administration or with the policy running out
+    for incident in incidents:
+        incident.next_states = ALLOWED_TRANSITIONS.get(incident.status, [])
+        incident.can_transition = _can_transition(request.user, incident)
+        incident.to_administration = incident.assigned_team_id in with_administration
     if(request.user.role != "auditor"):
         services = set(Service.objects.filter(Q(owning_team__in=team_ids) | Q(owning_team__in=led_ids)).filter(is_active=True))
         # Teams whose policy ends with Administration, so an unassigned ticket says which way it ended
@@ -147,7 +149,7 @@ def incident_list(request):
     return render(request, "incidents/list.html", {"incidents": incidents, "services": services})
 
 @login_required
-def incident_form(request):
+def incident_form(request: HttpRequest) -> HttpResponse:
     """
     GET shows an empty ticket form. POST validates it and creates the
     incident, recording the signed-in user as the reporter. Solvers cannot
@@ -191,14 +193,14 @@ def incident_form(request):
 NOT_STARTED = ("open", "assigned")
 
 
-def _can_edit(user, incident):
+def _can_edit(user: User, incident: Incident) -> bool:
     """The assigned solver always may; the reporter may until work starts."""
     if user.id == incident.assigned_to_id:
         return True
     return user.id == incident.reported_by_id and incident.status in NOT_STARTED
 
 
-def _can_transition(user, incident):
+def _can_transition(user: User, incident: Incident) -> bool:
     """Only the solver the ticket is assigned to, or the lead of its team, moves it."""
     if user.role != "solver":
         return False
@@ -209,7 +211,7 @@ def _can_transition(user, incident):
 
 @login_required
 @transaction.atomic
-def incident_edit(request, pk):
+def incident_edit(request: HttpRequest, pk: int) -> HttpResponse:
     """
     GET shows the form pre-filled with the incident's current values.
     POST saves the changes and returns to the list. Returns 404 for an
@@ -225,12 +227,12 @@ def incident_edit(request, pk):
         return redirect("incident_detail", pk=incident.pk)
     if request.method == "POST":
         # The service cannot be changed on edit; force the existing one.
-        data = request.POST.copy()
-        data["service"] = str(incident.service_id)
-        form = IncidentForm(data, keep=incident.service, keep_building=incident.building)
+        submitted = request.POST.copy()
+        submitted["service"] = str(incident.service_id)
+        form = IncidentForm(submitted, keep=incident.service, keep_building=incident.building)
         if form.is_valid():
             # Remember the old values so we can log exactly what changed.
-            old = {
+            values_before = {
                 "Title": incident.title,
                 "Description": incident.description,
                 "Building": incident.building_name or "none",
@@ -248,16 +250,16 @@ def incident_edit(request, pk):
                 log_event(incident, request.user, "severity",
                           f"Severity changed from {old_severity.title()} to {incident.priority.title()}")
             # One timeline entry per changed detail field, showing old to new
-            new = {
+            values_after = {
                 "Title": incident.title,
                 "Description": incident.description,
                 "Building": incident.building_name or "none",
                 "Room": incident.room or "none",
             }
-            for field in old:
-                if old[field] != new[field]:
+            for field in values_before:
+                if values_before[field] != values_after[field]:
                     log_event(incident, request.user, "edit",
-                              f"{field} changed from \"{old[field]}\" to \"{new[field]}\"")
+                              f"{field} changed from \"{values_before[field]}\" to \"{values_after[field]}\"")
             messages.success(request, f"Ticket #{incident.pk} updated")
             return redirect("incident_detail", pk=incident.pk)
     else:
@@ -275,7 +277,7 @@ def incident_edit(request, pk):
 
 @login_required
 @transaction.atomic
-def incident_delete(request, pk):
+def incident_delete(request: HttpRequest, pk: int) -> HttpResponse:
     """
     Soft delete. Sets is_deleted so the ticket leaves the list while the
     row and its history are kept. Only responds to POST.
@@ -307,7 +309,7 @@ def incident_delete(request, pk):
     return redirect("profile")
 
 @login_required
-def profile(request):
+def profile(request: HttpRequest) -> HttpResponse:
     """
     Show the logged-in user's profile: identity, a profile picture, an
     editable bio, and their incidents split into active, closed/resolved,
@@ -346,7 +348,7 @@ def profile(request):
     my_teams = []
     if request.user.role == "solver":
         for team in Team.objects.filter(teammember__user=request.user, is_active=True):
-            team.members = [tm.user for tm in TeamMember.objects.filter(team=team, user__is_active=True)
+            team.members = [membership.user for membership in TeamMember.objects.filter(team=team, user__is_active=True)
                             .select_related("user")]
             my_teams.append(team)
     # Newest first, so each column reads in date order
@@ -358,7 +360,7 @@ def profile(request):
     })
 
 
-def _can_access_incident(user, incident):
+def _can_access_incident(user: User, incident: Incident) -> bool:
     """
     A user may work with an incident if they reported it, or they are a
     solver on the team it is assigned to, or they lead that team.
@@ -374,7 +376,7 @@ def _can_access_incident(user, incident):
 
 @login_required
 @transaction.atomic
-def incident_transition(request, pk):
+def incident_transition(request: HttpRequest, pk: int) -> HttpResponse:
     """
     Move an incident to a new status. Only solvers may do this, and only
     along a transition the state machine allows. Every successful move is
@@ -430,7 +432,7 @@ def incident_transition(request, pk):
 
 @login_required
 @never_cache
-def incident_detail(request, pk):
+def incident_detail(request: HttpRequest, pk: int) -> HttpResponse:
     """
     Show one incident with its full timeline. The timeline is every
     IncidentUpdate row for this ticket, oldest first.
@@ -488,7 +490,7 @@ def incident_detail(request, pk):
 
 
 @login_required
-def incident_comment(request, pk):
+def incident_comment(request: HttpRequest, pk: int) -> HttpResponse:
     """
     Add a comment to an incident. A reporter adds a comment, a solver adds
     a note. Both are stored as IncidentUpdate rows and shown in the timeline;
@@ -512,7 +514,7 @@ def incident_comment(request, pk):
 
 
 @login_required
-def incident_reassign(request, pk):
+def incident_reassign(request: HttpRequest, pk: int) -> HttpResponse:
     """
     A team lead hands the ticket to the primary or the secondary on call
     for its team right now. The form posts which one as `solver`; with
@@ -525,7 +527,7 @@ def incident_reassign(request, pk):
         on_call = on_call_solvers(team) if team else []
         chosen = request.POST.get("solver")
         if chosen:
-            new_solver = next((s for s in on_call if str(s.pk) == chosen), None)
+            new_solver = next((solver for solver in on_call if str(solver.pk) == chosen), None)
         else:
             new_solver = on_call[0] if on_call else None
         if chosen and new_solver is None and team and is_lead(request.user, team):
@@ -540,7 +542,7 @@ def incident_reassign(request, pk):
     return redirect("incident_detail", pk=pk)
 
 
-def _future_shifts(team, on_call_role="primary"):
+def _future_shifts(team: Team, on_call_role: str = "primary") -> QuerySet[Shift]:
     """Shifts of one role still running or yet to come, earliest first."""
     return (
         Shift.objects.filter(team=team, on_call_role=on_call_role, ends_at__gt=timezone.now())
@@ -548,7 +550,7 @@ def _future_shifts(team, on_call_role="primary"):
     )
 
 
-def _schedule_problems(team, shift, others):
+def _schedule_problems(team: Team, shift: Shift, others: list[Shift]) -> list[str]:
     """
     What is wrong with the schedule once this shift joins the other
     future shifts of its role. Primary shifts must cover every hour;
@@ -559,7 +561,8 @@ def _schedule_problems(team, shift, others):
     return validate_schedule(team, others + [shift])
 
 
-def _schedule_page(request, team, form, editing=None, open_form=False):
+def _schedule_page(request: HttpRequest, team: Team, form: ShiftForm, editing: Shift | None = None,
+                   open_form: bool = False) -> HttpResponse:
     """The schedule page with both lists of upcoming shifts."""
     return render(request, "schedule.html", {
         "team": team, "form": form, "editing": editing, "open_form": open_form,
@@ -567,17 +570,17 @@ def _schedule_page(request, team, form, editing=None, open_form=False):
     })
 
 
-def _solver_name(shift):
+def _solver_name(shift: Shift) -> str:
     return f"{shift.solver.first_name} {shift.solver.last_name}"
 
 
-def _report_pickups(request, count):
+def _report_pickups(request: HttpRequest, count: int) -> None:
     """Tell the lead when a schedule change handed out tickets that were waiting."""
     if count:
         messages.success(request, f"{count} waiting ticket{'s' if count != 1 else ''} assigned to the solver on call")
 
 
-def _lead_only(request, team):
+def _lead_only(request: HttpRequest, team: Team) -> HttpResponse | None:
     """The redirect to send a non-lead away with, or None when they lead the team."""
     if is_lead(request.user, team):
         return None
@@ -586,7 +589,7 @@ def _lead_only(request, team):
 
 
 @login_required
-def schedule(request, team_id):
+def schedule(request: HttpRequest, team_id: int) -> HttpResponse:
     """
     One team's on-call schedule: the upcoming primary and secondary shifts
     and a form to add one. Only the team's lead gets in. A new shift is
@@ -620,7 +623,7 @@ def schedule(request, team_id):
 
 
 @login_required
-def shift_edit(request, team_id, shift_id):
+def shift_edit(request: HttpRequest, team_id: int, shift_id: int) -> HttpResponse:
     """Change one upcoming shift. Same checks as adding one."""
     team = get_object_or_404(Team, pk=team_id, is_active=True)
     shift = get_object_or_404(Shift, pk=shift_id, team=team)
@@ -632,24 +635,24 @@ def shift_edit(request, team_id, shift_id):
         form = ShiftForm(team, request.POST, instance=shift)
         if form.is_valid():
             changed = form.save(commit=False)
-            others = [s for s in _future_shifts(team, shift.on_call_role) if s.pk != shift.pk]
+            others = [other for other in _future_shifts(team, shift.on_call_role) if other.pk != shift.pk]
             # Moving a primary start or end moves the neighbouring shift's
             # boundary with it, so the schedule stays whole in one save.
             # Secondary shifts stand alone, so nothing else moves.
             moved = []
             primary = shift.on_call_role == "primary"
             if primary and changed.starts_at != original_start:
-                before = next((s for s in others if s.ends_at == original_start), None)
-                if before:
-                    before.ends_at = changed.starts_at
-                    moved.append((before, "ends"))
+                shift_before = next((other for other in others if other.ends_at == original_start), None)
+                if shift_before:
+                    shift_before.ends_at = changed.starts_at
+                    moved.append((shift_before, "ends"))
             if primary and changed.ends_at != original_end:
-                after = next((s for s in others if s.starts_at == original_end), None)
-                if after:
-                    after.starts_at = changed.ends_at
-                    moved.append((after, "starts"))
-            problems = [f"That would leave {_solver_name(s)} with no time on {timezone.localtime(s.starts_at):%A}"
-                        for s, _ in moved if s.ends_at <= s.starts_at]
+                shift_after = next((other for other in others if other.starts_at == original_end), None)
+                if shift_after:
+                    shift_after.starts_at = changed.ends_at
+                    moved.append((shift_after, "starts"))
+            problems = [f"That would leave {_solver_name(neighbour)} with no time on {timezone.localtime(neighbour.starts_at):%A}"
+                        for neighbour, _ in moved if neighbour.ends_at <= neighbour.starts_at]
             if not problems:
                 problems = _schedule_problems(team, changed, others)
             if problems:
@@ -670,7 +673,7 @@ def shift_edit(request, team_id, shift_id):
 
 
 @login_required
-def shift_delete(request, team_id, shift_id):
+def shift_delete(request: HttpRequest, team_id: int, shift_id: int) -> HttpResponse:
     """
     Remove one upcoming shift. A primary shift stays if removing it would
     leave a hole in the cover; a secondary shift can always go.
@@ -683,7 +686,7 @@ def shift_delete(request, team_id, shift_id):
     if request.method == "POST":
         problems = []
         if shift.on_call_role == "primary":
-            problems = validate_schedule(team, [s for s in _future_shifts(team) if s.pk != shift.pk])
+            problems = validate_schedule(team, [other for other in _future_shifts(team) if other.pk != shift.pk])
         if problems:
             for problem in problems:
                 messages.error(request, problem)
@@ -694,7 +697,7 @@ def shift_delete(request, team_id, shift_id):
 
 
 @login_required
-def calendar(request):
+def calendar(request: HttpRequest) -> HttpResponse:
     """
     One week of on-call cover: a row per team, a column per day, and in
     each cell who covers which hours. Solvers see every team they are on
@@ -713,36 +716,37 @@ def calendar(request):
         first_day = None
     if first_day is None or not date(2000, 1, 1) <= first_day <= date(2100, 1, 1):
         first_day = today - timedelta(days=today.weekday())
-    days = [first_day + timedelta(days=i) for i in range(7)]
+    days = [first_day + timedelta(days=offset) for offset in range(7)]
     week_start = timezone.make_aware(datetime.combine(first_day, time.min))
     week_end = week_start + timedelta(days=7)
     now = timezone.now()
 
     teams = (Team.objects.filter(Q(teammember__user=request.user) | Q(lead=request.user), is_active=True)
              .distinct().order_by("name"))
-    rows = []
+    team_rows = []
     for team in teams:
+        # One list for each day of the week, holding what that day's cell shows for this team
         cells = [[] for _ in days]
         for shift in on_call_roster(team, week_start, week_end, on_call_role=None):
             # A shift can cross midnight, so clip it to each day it touches
-            for i, day in enumerate(days):
+            for day_position, day in enumerate(days):
                 day_start = timezone.make_aware(datetime.combine(day, time.min))
                 day_end = day_start + timedelta(days=1)
                 if shift.starts_at < day_end and shift.ends_at > day_start:
                     begins = max(shift.starts_at, day_start)
                     ends = min(shift.ends_at, day_end)
                     end_label = "24:00" if ends == day_end else f"{timezone.localtime(ends):%H:%M}"
-                    cells[i].append({
+                    cells[day_position].append({
                         "when": f"{timezone.localtime(begins):%H:%M} to {end_label}",
                         "who": f"{shift.solver.first_name} {shift.solver.last_name}",
                         "secondary": shift.on_call_role == "secondary",
                         # Already over: shown greyed out, and not on the schedule page
                         "past": ends <= now,
                     })
-        rows.append({"team": team, "cells": cells, "can_edit": is_lead(request.user, team)})
+        team_rows.append({"team": team, "cells": cells, "can_edit": is_lead(request.user, team)})
 
     return render(request, "calendar.html", {
-        "days": days, "rows": rows, "today": today,
+        "days": days, "rows": team_rows, "today": today,
         "prev": (first_day - timedelta(days=7)).isoformat(),
         "next": (first_day + timedelta(days=7)).isoformat(),
     })
@@ -750,7 +754,7 @@ def calendar(request):
 
 @login_required
 @transaction.atomic
-def team_policy(request, team_id):
+def team_policy(request: HttpRequest, team_id: int) -> HttpResponse:
     """
     One team's escalation policy. Only the lead gets in. Tier 1 is always
     the on-call solver and cannot be removed, so a policy never has fewer
@@ -771,13 +775,15 @@ def team_policy(request, team_id):
     policy_rows = list(team.escalation_tiers.select_related("escalate_to_user"))
     # Administration, when the lead ticked it, is the last row. Nobody waits
     # at it, so it has no form and is kept apart from the tiers people sit at.
-    administration = next((t for t in policy_rows if t.escalate_to == "administration"), None)
-    tiers = [t for t in policy_rows if t.escalate_to != "administration"]
+    administration = next((policy_row for policy_row in policy_rows if policy_row.escalate_to == "administration"), None)
+    tiers = [policy_row for policy_row in policy_rows if policy_row.escalate_to != "administration"]
     add_form = EscalationTierForm(team)
-    refused = None
+    refused_form = None
     action = request.POST.get("action") if request.method == "POST" else None
     if action in ("save", "remove"):
-        tier = next((t for t in tiers if str(t.pk) == request.POST.get("tier")), None)
+        # The tier whose button was pressed, looked for among this team's own tiers only,
+        # so a posted number can never reach a tier of another team
+        tier = next((candidate for candidate in tiers if str(candidate.pk) == request.POST.get("tier")), None)
         if tier is None:
             raise Http404("No such tier on this team")
     if action == "remove":
@@ -785,25 +791,26 @@ def team_policy(request, team_id):
             messages.error(request, "Tier 1 is the on-call solver and cannot be removed: "
                                     "a policy needs at least one tier. Change its wait instead.")
         else:
-            removed = tier.tier_number
+            removed_number = tier.tier_number
             tier.delete()
-            for number, t in enumerate(team.escalation_tiers.all(), start=1):
-                if t.tier_number != number:
-                    t.tier_number = number
-                    t.save()
+            for number, remaining_tier in enumerate(team.escalation_tiers.all(), start=1):
+                if remaining_tier.tier_number != number:
+                    remaining_tier.tier_number = number
+                    remaining_tier.save()
             # A ticket's level is the position of its tier, and every position from the removed one on moved up
             Incident.objects.filter(
-                assigned_team=team, status="assigned", escalation_level__gte=removed - 1,
+                assigned_team=team, status="assigned", escalation_level__gte=removed_number - 1,
             ).update(escalation_level=F("escalation_level") - 1)
             messages.success(request, "Tier removed")
         return redirect("team_policy", team_id=team.pk)
     if action == "save":
+        # Every row of the table is its own form, so its field names start with the tier's id
         form = EscalationTierForm(team, request.POST, instance=tier, prefix=f"t{tier.pk}")
         if form.is_valid():
             form.save()
             messages.success(request, f"Tier {tier.tier_number} saved")
             return redirect("team_policy", team_id=team.pk)
-        refused = form
+        refused_form = form
     if action == "administration":
         # The checkbox under the table: a ticked box arrives as "on", an unticked one does not arrive at all
         wanted = request.POST.get("administration") == "on"
@@ -831,45 +838,50 @@ def team_policy(request, team_id):
             tier.save()
             messages.success(request, f"Tier {tier.tier_number} added")
             return redirect("team_policy", team_id=team.pk)
-    rows = []
+    tier_rows = []
     for tier in tiers:
-        if refused is not None and refused.instance.pk == tier.pk:
+        if refused_form is not None and refused_form.instance.pk == tier.pk:
             # Put the stored values back on the object: the row shows what was typed, the table what is saved
             tier.refresh_from_db()
-            rows.append((tier, refused))
+            tier_rows.append((tier, refused_form))
         else:
-            rows.append((tier, EscalationTierForm(team, instance=tier, prefix=f"t{tier.pk}")))
+            tier_rows.append((tier, EscalationTierForm(team, instance=tier, prefix=f"t{tier.pk}")))
     return render(request, "policy.html", {
-        "team": team, "rows": rows, "add_form": add_form, "next_number": tiers[-1].tier_number + 1,
+        "team": team, "rows": tier_rows, "add_form": add_form, "next_number": tiers[-1].tier_number + 1,
         "has_administration": administration is not None,
     })
 
 
 @login_required
-def notification_open(request, pk):
+def notification_open(request: HttpRequest, pk: int) -> HttpResponse:
     """Clicking a notification marks it read and opens its ticket."""
-    note = get_object_or_404(Notification, pk=pk, user=request.user)
-    if note.read_at is None:
-        note.read_at = timezone.now()
-        note.save()
-    if note.incident_id and not note.incident.is_deleted:
-        return redirect("incident_detail", pk=note.incident_id)
+    notification = get_object_or_404(Notification, pk=pk, user=request.user)
+    if notification.read_at is None:
+        notification.read_at = timezone.now()
+        notification.save()
+    if notification.incident_id and not notification.incident.is_deleted:
+        return redirect("incident_detail", pk=notification.incident_id)
     return redirect("incidents" if request.user.role == "solver" else "profile")
 
 
 @login_required
-def notifications_read_all(request):
+def notifications_read_all(request: HttpRequest) -> HttpResponse:
     """Clears the bell. POST only."""
     if request.method == "POST":
         request.user.notifications.filter(read_at__isnull=True).update(read_at=timezone.now())
     # Back to the page the bell was on, but never to another site
-    back = request.META.get("HTTP_REFERER", "")
-    if url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
-        return redirect(back)
+    previous_page = request.META.get("HTTP_REFERER", "")
+    if url_has_allowed_host_and_scheme(previous_page, allowed_hosts={request.get_host()}):
+        return redirect(previous_page)
     return redirect("home")
 
 @login_required
-def auditor_notify_admin(request, pk):
+def auditor_notify_admin(request: HttpRequest, pk: int) -> HttpResponse:
+    """
+    An auditor reports a ticket to the administrators. The note they
+    typed is sent to every active administrator as a notification.
+    Nothing on the ticket changes. POST only, and only for an auditor.
+    """
     incident = get_object_or_404(Incident, pk=pk, is_deleted=False)
     if request.method == "POST" and request.user.role == "auditor":
         body = request.POST.get("body", "").strip()
