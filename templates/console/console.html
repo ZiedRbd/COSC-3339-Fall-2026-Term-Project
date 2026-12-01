@@ -166,6 +166,57 @@
   </div>
 </section>
 
+<section class="card wide console-panel" id="panel-outages" role="tabpanel" aria-labelledby="tab-outages"{% if open_tab != "outages" %} hidden{% endif %}>
+  <div class="console-bar">
+    <input type="search" class="form-input console-filter" data-filter placeholder="Filter outages" aria-label="Filter outages">
+    <button type="button" class="btn-gold" data-dialog="{% url 'console_outage_add' %}">Announce an outage</button>
+  </div>
+  <p class="hint">An outage shows a banner at the top of every page, to people signed in and people who are not. One goes up by itself when {{ site_settings.outage_banner.tickets_on_one_service_that_open_an_outage }} tickets are filed against a service within {{ site_settings.outage_banner.minutes_those_tickets_are_filed_within }} minute{{ site_settings.outage_banner.minutes_those_tickets_are_filed_within|pluralize }}, and comes down when those tickets are finished.</p>
+  <h2 class="section-title first">Showing now</h2>
+  <div class="table-scroll">
+  <table class="incident-table console-table">
+    <thead><tr><th>About</th><th>Message</th><th>Since</th><th>Opened by</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for outage in showing_outages %}
+        <tr>
+          <td>{% if outage.service %}{{ outage.service.name }}{% else %}<span class="muted">No one service</span>{% endif %}</td>
+          <td>{{ outage.message }}</td>
+          <td>{{ outage.started_at|date:"M j, Y, g:i A" }}</td>
+          <td>{% if outage.created_by %}{{ outage.created_by.first_name }} {{ outage.created_by.last_name }}{% else %}<span class="console-flag">The system</span>{% endif %}</td>
+          <td class="row-actions">
+            <button type="button" class="btn-small" data-dialog="{% url 'console_outage_edit' outage.pk %}">Change message</button>
+            <button type="button" class="btn-small danger" data-dialog="{% url 'console_outage_end' outage.pk %}">End</button>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="muted">No banner is showing.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  {% if ended_outages %}
+    <h2 class="section-title">Ended</h2>
+    <div class="table-scroll">
+    <table class="incident-table console-table">
+      <thead><tr><th>About</th><th>Message</th><th>From</th><th>To</th><th>Opened by</th><th>Ended by</th></tr></thead>
+      <tbody>
+        {% for outage in ended_outages %}
+          <tr>
+            <td>{% if outage.service %}{{ outage.service.name }}{% else %}<span class="muted">No one service</span>{% endif %}</td>
+            <td>{{ outage.message }}</td>
+            <td>{{ outage.started_at|date:"M j, Y, g:i A" }}</td>
+            <td>{{ outage.ended_at|date:"M j, Y, g:i A" }}</td>
+            <td>{% if outage.created_by %}{{ outage.created_by.first_name }} {{ outage.created_by.last_name }}{% else %}The system{% endif %}</td>
+            <td>{% if outage.ended_by %}{{ outage.ended_by.first_name }} {{ outage.ended_by.last_name }}{% else %}Its tickets were finished{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% endif %}
+</section>
+
 <section class="card wide console-panel" id="panel-removed" role="tabpanel" aria-labelledby="tab-removed"{% if open_tab != "removed" %} hidden{% endif %}>
   {% if not removed_total %}
     <p class="muted">Nothing has been removed.</p>

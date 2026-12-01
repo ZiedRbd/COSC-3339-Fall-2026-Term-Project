@@ -45,5 +45,8 @@ urlpatterns = [
     path("console/buildings/<int:pk>/remove/", console.building_remove, name="console_building_remove"),
     path("console/tickets/<int:pk>/remove/", console.ticket_remove, name="console_ticket_remove"),
     path("console/tickets/<int:pk>/override/", console.ticket_override, name="console_ticket_override"),
+    path("console/outages/add/", console.outage_add, name="console_outage_add"),
+    path("console/outages/<int:pk>/edit/", console.outage_edit, name="console_outage_edit"),
+    path("console/outages/<int:pk>/end/", console.outage_end, name="console_outage_end"),
     path("console/restore/<str:kind>/<int:pk>/", console.restore, name="console_restore"),
 ]
