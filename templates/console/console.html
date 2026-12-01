@@ -182,7 +182,7 @@
           <td>{% if outage.service %}{{ outage.service.name }}{% else %}<span class="muted">No one service</span>{% endif %}</td>
           <td>{{ outage.message }}</td>
           <td>{{ outage.started_at|date:"M j, Y, g:i A" }}</td>
-          <td>{% if outage.created_by %}{{ outage.created_by.first_name }} {{ outage.created_by.last_name }}{% else %}<span class="console-flag">The system</span>{% endif %}</td>
+          <td>{% if outage.created_by %}{{ outage.created_by.first_name }} {{ outage.created_by.last_name }}{% else %}The system{% endif %}</td>
           <td class="row-actions">
             <button type="button" class="btn-small" data-dialog="{% url 'console_outage_edit' outage.pk %}">Change message</button>
             <button type="button" class="btn-small danger" data-dialog="{% url 'console_outage_end' outage.pk %}">End</button>
