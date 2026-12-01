@@ -53,12 +53,21 @@
   },
 
   "administrator_console": {
-    "newest_tickets_shown": 150
+    "newest_tickets_shown": 150,
+    "ended_outages_shown": 50
   },
 
   "notifications": {
     "unread_shown_in_the_bell": 10,
     "minutes_email_is_paused_after_a_failure": 5
+  },
+
+  "outage_banner": {
+    "tickets_on_one_service_that_open_an_outage": 5,
+    "minutes_those_tickets_are_filed_within": 15,
+    "message_the_system_writes": "Several people have reported a problem with {service}. The team knows about it, so there is no need to report it again.",
+    "message_min_characters": 10,
+    "message_max_characters": 300
   },
 
   "email_server": {
