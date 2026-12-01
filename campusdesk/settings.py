@@ -75,6 +75,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "ops.context_processors.notifications",
+                "ops.context_processors.outages",
                 "ops.context_processors.site_settings",
             ],
         },
