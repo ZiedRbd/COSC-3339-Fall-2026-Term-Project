@@ -142,157 +142,285 @@
 }
 
 /* ---------- Analytics tab ----------
-   Figures first, along one ruled strip, the way a ledger totals a page.
-   They are set in the text face, whose zero cannot be read as a letter. Under them, ranked bars in one blue: every bar
-   in a list measures the same thing, so colour has nothing to tell apart.
-   The two controls need no script. The rules below read whether they are
-   ticked. */
-.analytics { --chart-bar: #444dbb; }
+   Six figures on coloured stubs, the way the site prints a ticket on
+   coloured stock, then the charts. Each chart keeps one colour, so a
+   colour always means the same thing: violet is tickets over time, blue
+   is services, green is responders, orange is escalations. Severity is
+   the one list where each bar has its own colour, from red for critical
+   down to blue for low. The colours were checked against the sheet for
+   readers who do not see red and green apart, and every bar carries its
+   name and its count, so nothing is told by colour alone. */
+.analytics {
+    --series-time: #6a4ce2;
+    --series-services: #257de0;
+    --series-responders: #00b894;
+    --series-escalations: #f47230;
+    --severity-critical: #c8322b;
+    --severity-high: #f2a600;
+    --severity-medium: #00b894;
+    --severity-low: #257de0;
+}
 
+/* The month picker */
 .analytics-head {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 12px 24px;
+    gap: 14px 24px;
 }
 .analytics-head .hint { margin: 0; }
-.analytics-controls {
+.analytics-pick {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 22px;
+    gap: 10px 18px;
 }
-.analytics-period {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-.analytics-period legend {
-    float: left;
-    margin-right: 2px;
-    padding: 0;
-    font-size: 14px;
-    color: var(--muted);
-}
-.analytics-controls label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
-}
-.analytics-controls input { width: 17px; height: 17px; margin: 0; accent-color: var(--navy); }
-
-.analytics-figures {
+.analytics-months { display: flex; align-items: center; gap: 6px; }
+.analytics-months select { width: auto; min-width: 210px; margin: 0; padding-top: 8px; padding-bottom: 8px; font-weight: 600; }
+.analytics-step {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    margin: 20px 0 6px;
-    border-top: 2px solid var(--navy-dark);
-    border-bottom: 1px solid var(--rule);
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: var(--field);
+    color: var(--navy);
 }
-.analytics-figure { padding: 14px 18px 16px; border-left: 1px solid var(--rule-soft); }
-.analytics-figure:first-child { padding-left: 0; border-left: 0; }
-.analytics-figure dt { font-size: 14px; font-weight: 700; color: var(--muted); }
-.analytics-figure dd { margin: 0; }
-.analytics-value {
-    margin-top: 4px;
-    font: 700 26px/1.2 var(--font);
-    color: var(--ink);
+.analytics-step svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+a.analytics-step:hover { background: var(--blue-tint); border-color: var(--navy); }
+a.analytics-step:focus-visible,
+.analytics-jump:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.analytics-step.is-off { color: var(--rule); background: transparent; }
+/* With the script running, choosing a month is enough and the button is not needed */
+.analytics-pick.picks-on-change .analytics-go { display: none; }
+.analytics-quick { display: flex; border: 1px solid var(--navy); border-radius: 6px; overflow: hidden; }
+.analytics-jump {
+    padding: 8px 14px;
+    background: var(--field);
+    color: var(--navy);
+    font-weight: 700;
+    text-decoration: none;
 }
-/* Nothing to show yet is said quietly, not at the size of a figure */
-.analytics-value.is-empty { font-size: 17px; font-weight: 600; line-height: 1.6; color: var(--muted); }
-.analytics-sub { font-size: 14px; color: var(--muted); }
-.analytics-sub + .analytics-sub { margin-top: 6px; color: var(--ink); }
+.analytics-jump + .analytics-jump { border-left: 1px solid var(--navy); }
+.analytics-jump:hover { background: var(--blue-tint); }
+.analytics-jump.is-on { background: var(--navy); color: #ffffff; }
+.analytics-charts-switch { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.analytics-charts-switch input { width: 18px; height: 18px; margin: 0; accent-color: var(--navy); }
 
+/* The six figures */
+.analytics-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin: 20px 0 8px;
+}
+.analytics-tile {
+    padding: 16px 18px 16px 20px;
+    border-left: 6px solid var(--tile);
+    border-radius: 0 8px 8px 0;
+    background: color-mix(in srgb, var(--tile) 11%, #ffffff);
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+.analytics-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(26, 28, 79, 0.14); }
+.tile-acknowledge { --tile: var(--series-time); }
+.tile-resolve { --tile: var(--series-responders); }
+.tile-tickets { --tile: var(--series-services); }
+.tile-escalations { --tile: var(--series-escalations); }
+.tile-users { --tile: var(--gold-dark); }
+.tile-overrides { --tile: #c2477f; }
+.analytics-tile dt { font-size: 15px; font-weight: 700; color: var(--ink); }
+.analytics-tile dd { margin: 0; }
+.tile-value { margin: 6px 0 8px; line-height: 1; color: var(--ink); }
+.tile-number { font: 800 44px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.tile-unit { margin-right: 6px; font-size: 17px; font-weight: 700; color: var(--muted); }
+/* Nothing to show yet is said quietly, not at the size of a figure */
+.tile-nothing { display: inline-block; padding: 10px 0 9px; font-size: 19px; font-weight: 700; color: var(--muted); }
+.tile-note { font-size: 14px; color: var(--muted); }
+.tile-compare { margin-top: 8px !important; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--tile) 30%, #ffffff); font-size: 15px; font-weight: 600; color: var(--ink); }
+
+/* The charts */
 .analytics-blocks {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 40px;
+    gap: 14px;
+    margin-top: 14px;
 }
-.analytics-block h3,
-.analytics-notes h3 { margin: 22px 0 10px; font-size: 19px; }
+.analytics-block {
+    padding: 16px 20px 18px;
+    border: 1px solid var(--rule-soft);
+    border-top: 4px solid var(--bar);
+    border-radius: 8px;
+    background: #ffffff;
+}
+.analytics-block h3 { margin: 0 0 12px; font-size: 20px; }
+.block-time { grid-column: 1 / -1; --bar: var(--series-time); }
+.block-severity { --bar: var(--severity-critical); }
+.block-escalations { --bar: var(--series-escalations); }
+.block-services { --bar: var(--series-services); }
+.block-responders { --bar: var(--series-responders); }
+.chart-empty { margin: 0; padding: 6px 0; }
 
+/* Bars that lie down: a name, a bar and its count at the tip */
 .bar-list { margin: 0; padding: 0; list-style: none; }
 .bar-row {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(110px, 34%) minmax(0, 1fr);
+    grid-template-columns: minmax(110px, 32%) minmax(0, 1fr);
     align-items: center;
     gap: 12px;
-    padding: 5px 0;
-    border-radius: 4px;
+    padding: 6px 8px;
+    margin: 0 -8px;
+    border-radius: 6px;
 }
-.bar-row:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-.bar-name { min-width: 0; overflow-wrap: anywhere; }
+.bar-row:hover,
+.bar-row:focus-visible { background: color-mix(in srgb, var(--bar) 9%, #ffffff); }
+.bar-row:focus-visible,
+.column:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
+.bar-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .bar-removed {
     margin-left: 4px;
     padding: 1px 7px;
     border-radius: 4px;
     background: var(--rule-soft);
     font-size: 13px;
+    font-weight: 600;
     color: var(--muted);
 }
-.bar-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bar-track { display: flex; align-items: center; gap: 9px; min-width: 0; }
 /* The longest bar leaves room for its own count after it */
 .bar-fill {
     flex: none;
-    width: calc((100% - 52px) * var(--share) / 100);
-    min-width: 3px;
-    height: 16px;
+    width: calc((100% - 56px) * var(--share) / 100);
+    min-width: 4px;
+    height: 20px;
     border-radius: 0 4px 4px 0;
-    background: var(--chart-bar);
+    background: var(--bar);
+    transform-origin: left center;
+    animation: bar-grows 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
-.bar-row:hover .bar-fill,
-.bar-row:focus-visible .bar-fill { background: var(--navy); }
-.bar-count { font-weight: 700; font-variant-numeric: tabular-nums; }
-.bar-tip {
+.bar-row.is-critical { --bar: var(--severity-critical); }
+.bar-row.is-high { --bar: var(--severity-high); }
+.bar-row.is-medium { --bar: var(--severity-medium); }
+.bar-row.is-low { --bar: var(--severity-low); }
+.bar-count { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+@keyframes bar-grows { from { transform: scaleX(0); } }
+
+/* Columns that stand up: one for each day, or each month */
+.columns {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    gap: 0 2px;
+    height: 230px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.column {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    border-radius: 6px 6px 0 0;
+}
+.column:hover,
+.column:focus-visible { background: color-mix(in srgb, var(--bar) 9%, #ffffff); }
+.column-name { display: none; }
+/* Only the tallest column wears its number. The rest say theirs when pointed at. */
+.column-count { height: 22px; font-size: 15px; font-weight: 800; white-space: nowrap; visibility: hidden; }
+.column.is-highest .column-count { visibility: visible; }
+.column-track {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 100%;
+    border-bottom: 1px solid var(--rule);
+}
+.column-fill {
+    width: min(26px, 78%);
+    height: calc(var(--height) * 1%);
+    min-height: 3px;
+    border-radius: 4px 4px 0 0;
+    background: var(--bar);
+    transform-origin: center bottom;
+    animation: column-grows 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.column-label { padding-top: 5px; font-size: 13px; white-space: nowrap; color: var(--muted); }
+/* A day that has not come yet: its place is kept, and it is quiet */
+.column.is-ahead { pointer-events: none; }
+.column.is-ahead .column-label { color: var(--rule); }
+.column.is-ahead .column-track { border-bottom-style: dashed; border-bottom-color: var(--rule-soft); }
+@keyframes column-grows { from { transform: scaleY(0); } }
+
+/* What a bar or a column says when it is pointed at, or reached with the keyboard */
+.chart-tip {
     position: absolute;
     right: 0;
-    bottom: 100%;
-    z-index: 2;
-    padding: 4px 9px;
-    border-radius: 4px;
-    background: var(--ink);
+    bottom: calc(100% + 2px);
+    z-index: 3;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--navy-dark);
     color: #ffffff;
-    font-size: 13px;
+    font-size: 14px;
     white-space: nowrap;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.12s;
 }
-.bar-row:hover .bar-tip,
-.bar-row:focus-visible .bar-tip { opacity: 1; }
-.bars-empty { margin: 0; padding: 5px 0; }
+.chart-tip strong { font-size: 15px; }
+.bar-row:hover .chart-tip,
+.bar-row:focus-visible .chart-tip,
+.column:hover .chart-tip,
+.column:focus-visible .chart-tip { opacity: 1; }
+.column .chart-tip { right: auto; left: 50%; bottom: auto; top: -8px; transform: translate(-50%, -100%); }
+/* Near either edge the note leans inward, so it never hangs off the sheet */
+.column:nth-child(-n + 4) .chart-tip { left: 0; transform: translateY(-100%); }
+.column:nth-last-child(-n + 4) .chart-tip { left: auto; right: 0; transform: translateY(-100%); }
 
-.analytics-notes { margin-top: 10px; border-top: 1px solid var(--rule); }
-.analytics-notes .console-points { margin-bottom: 0; color: var(--muted); }
+/* Charts off: the bars go, and each chart is a plain table of names and counts */
+.analytics:has(#analytics-charts:not(:checked)) .bar-fill,
+.analytics:has(#analytics-charts:not(:checked)) .column-track,
+.analytics:has(#analytics-charts:not(:checked)) .column-label,
+.analytics:has(#analytics-charts:not(:checked)) .chart-tip { display: none; }
+.analytics:has(#analytics-charts:not(:checked)) .bar-row { border-bottom: 1px solid var(--rule-soft); border-radius: 0; }
+.analytics:has(#analytics-charts:not(:checked)) .columns {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 0 24px;
+    height: auto;
+}
+.analytics:has(#analytics-charts:not(:checked)) .column {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--rule-soft);
+    border-radius: 0;
+}
+.analytics:has(#analytics-charts:not(:checked)) .column-name { display: inline; }
+.analytics:has(#analytics-charts:not(:checked)) .column.is-ahead { display: none; }
+.analytics:has(#analytics-charts:not(:checked)) .column-count { height: auto; visibility: visible; }
 
-/* The period switch: one of the two lists in each block is shown */
-.analytics:has(#analytics-all:checked) .for-month,
-.analytics:not(:has(#analytics-all:checked)) .for-all { display: none; }
-/* Charts off: the bars go and each list is a plain table of names and counts */
-.analytics:has(#analytics-charts:not(:checked)) .bar-fill { display: none; }
-.analytics:has(#analytics-charts:not(:checked)) .bar-row { border-bottom: 1px solid var(--rule-soft); }
-
-@media (max-width: 900px) {
-    .analytics-figures { grid-template-columns: repeat(2, 1fr); }
-    .analytics-figure:nth-child(odd) { padding-left: 0; border-left: 0; }
-    .analytics-figure:nth-child(n + 3) { border-top: 1px solid var(--rule-soft); }
+@media (max-width: 1000px) {
+    .analytics-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .analytics-blocks { grid-template-columns: 1fr; }
 }
-@media (max-width: 520px) {
-    .analytics-period { flex-wrap: wrap; gap: 6px 14px; }
-    .analytics-period legend { float: none; width: 100%; }
-    .analytics-figures { grid-template-columns: 1fr; }
-    .analytics-figure { padding-left: 0; border-left: 0; }
-    .analytics-figure + .analytics-figure { border-top: 1px solid var(--rule-soft); }
-    .bar-row { grid-template-columns: 1fr; gap: 2px; }
+@media (max-width: 700px) {
+    /* A month of days is too many labels for a narrow screen, so every fifth is kept */
+    .column:not(:nth-child(5n + 1)) .column-label { visibility: hidden; }
+    .columns { height: 190px; }
+}
+@media (max-width: 560px) {
+    .analytics-tiles { grid-template-columns: 1fr; }
+    .analytics-months select { min-width: 0; flex: 1; }
+    .analytics-months { flex: 1 1 100%; }
+    .tile-number { font-size: 38px; }
+    .bar-row { grid-template-columns: 1fr; gap: 3px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .bar-tip { transition: none; }
+    .bar-fill, .column-fill { animation: none; }
+    .analytics-tile, .chart-tip { transition: none; }
+    .analytics-tile:hover { transform: none; }
 }
