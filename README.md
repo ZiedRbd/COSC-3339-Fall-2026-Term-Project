@@ -256,15 +256,17 @@ The Analytics tab of the administrator console shows how the help desk is doing.
 |---|---|
 | Mean time to acknowledge | From the moment a ticket is filed until a solver first moves it to In Progress |
 | Mean time to resolve | From the moment a ticket is filed until a solver resolves it. A reopened ticket counts from its last resolution, and only once it is finished |
+| Registered users | Everyone who ever registered, removed users included |
 | Tickets filed, and by severity | Every ticket, the four severities listed most urgent first |
 | Escalations, and by tier | Every escalation entry on a timeline, with the ones that found no tier listed last |
 | Top services | The services with the most tickets filed against them |
 | Top responders | The solvers who resolved the most tickets. A ticket counts once for a solver |
 
-- **This month** is the calendar month on the site's clock, from the first day at midnight until now. It is not the last 30 days. Every number is shown for this month and for all time.
-- **Removed tickets are not counted.** Removed services and removed solvers stay in the lists, marked as removed, because their work happened.
+- **This month** is the calendar month on the site's clock, from the first day at midnight until now. It is not the last 30 days. Every number is shown for this month and, beside it, for all time.
+- **Any earlier month can be picked** from a list or with the two arrows, back to the month the first ticket was filed in, and one click goes back to this month or to all time. A chart of tickets filed each day, or each month for all time, sits above the lists.
+- **Removed tickets are not counted.** Removed services and removed solvers stay in the lists, marked as removed, and a removed user is still a registered user, because what they did happened.
 - **An override is not a solver's work.** A ticket that was forced to In Progress or Resolved is left out of both times and out of the top responders, and overrides are counted on their own.
-- **The charts can be hidden** with a checkbox, which leaves each list as a plain table of names and counts. A second control switches the lists between this month and all time. Both work without a script and are remembered on the computer.
+- **The charts can be hidden** with a checkbox, which leaves each chart as a plain table of names and counts. Each chart keeps one colour, severity runs from red for critical to blue for low, and the colours were checked for readers who do not see red and green apart.
 
 ## Override and Closure
 
