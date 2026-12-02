@@ -20,6 +20,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from .access import can_override, is_admin
+from .analytics import everything as analytics_numbers
 from .console_forms import (BuildingForm, OutageForm, OutageMessageForm, ServiceForm, TeamForm, UserForm,
                             full_name)
 from .json_settings import SETTINGS
@@ -35,7 +36,7 @@ from .scheduling import active_ticket_count, ensure_policy
 from .timeline import MIN_REASON, clean_reason
 
 TABS = [("users", "Users"), ("teams", "Teams"), ("services", "Services"), ("buildings", "Buildings"),
-        ("tickets", "Tickets"), ("outages", "Outages"), ("removed", "Removed")]
+        ("tickets", "Tickets"), ("outages", "Outages"), ("analytics", "Analytics"), ("removed", "Removed")]
 NEWEST_TICKETS = SETTINGS["administrator_console"]["newest_tickets_shown"]
 ENDED_OUTAGES_SHOWN = SETTINGS["administrator_console"]["ended_outages_shown"]
 UNFINISHED = ("open",) + HELD
@@ -129,10 +130,11 @@ def console(request: HttpRequest) -> HttpResponse:
                   "removed": sum(removed_of_one_kind.count() for removed_of_one_kind in removed.values())}
     wanted_tab = request.GET.get("tab")
     return render(request, "console/console.html", {
-        "tabs": [{"key": key, "label": label, "count": tab_counts[key]} for key, label in TABS],
+        # The Analytics tab is not a list of things, so it carries no count
+        "tabs": [{"key": key, "label": label, "count": tab_counts.get(key)} for key, label in TABS],
         "open_tab": wanted_tab if wanted_tab in dict(TABS) else "users",
         "users": users, "teams": teams, "services": services, "buildings": buildings, "tickets": tickets,
-        "showing_outages": showing_outages, "ended_outages": ended_outages,
+        "showing_outages": showing_outages, "ended_outages": ended_outages, "analytics": analytics_numbers(),
         "ticket_total": tab_counts["tickets"], "newest_tickets": NEWEST_TICKETS, "removed": removed,
         "removed_total": tab_counts["removed"],
     })

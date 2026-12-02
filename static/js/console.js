@@ -90,4 +90,26 @@
             });
         });
     });
+
+    // Analytics: the period and the charts switch are remembered on this
+    // computer. The stylesheet does the showing and hiding, so the tab
+    // works the same with this part missing.
+    const remembered = [["analytics-charts", "campusdesk-analytics-charts"], ["analytics-all", "campusdesk-analytics-all-time"]];
+    remembered.forEach(function (pair) {
+        const control = document.getElementById(pair[0]);
+        if (!control) return;
+        try {
+            const kept = window.localStorage.getItem(pair[1]);
+            if (kept !== null) control.checked = kept === "yes";
+        } catch (error) { /* Private windows may refuse storage; the default stays */ }
+    });
+    document.addEventListener("change", function (event) {
+        if (!event.target.closest(".analytics")) return;
+        remembered.forEach(function (pair) {
+            const control = document.getElementById(pair[0]);
+            try {
+                window.localStorage.setItem(pair[1], control.checked ? "yes" : "no");
+            } catch (error) { /* Nothing to remember it in */ }
+        });
+    });
 })();

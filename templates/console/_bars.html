@@ -1,0 +1,19 @@
+{# One ranked list of bars for one period. With the charts hidden it reads as a plain list of names and counts. #}
+<div class="bars for-{{ period }}">
+  {% if listed.total %}
+    <ol class="bar-list">
+      {% for row in listed.rows %}
+        <li class="bar-row" tabindex="0">
+          <span class="bar-name">{{ row.name }}{% if row.removed %} <span class="bar-removed">removed</span>{% endif %}</span>
+          <span class="bar-track">
+            {% if row.count %}<span class="bar-fill" style="--share: {{ row.bar_length|stringformat:'.1f' }}" aria-hidden="true"></span>{% endif %}
+            <span class="bar-count">{{ row.count }}</span>
+          </span>
+          <span class="bar-tip">{{ row.percent_of_total }}% of {{ of_what }}</span>
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <p class="muted bars-empty">{{ empty }}</p>
+  {% endif %}
+</div>

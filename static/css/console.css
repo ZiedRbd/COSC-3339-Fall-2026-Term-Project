@@ -140,3 +140,159 @@
     .console-tab { padding: 8px 12px; font-size: 14px; }
     .console-table .row-actions { white-space: normal; }
 }
+
+/* ---------- Analytics tab ----------
+   Figures first, along one ruled strip, the way a ledger totals a page.
+   They are set in the text face, whose zero cannot be read as a letter. Under them, ranked bars in one blue: every bar
+   in a list measures the same thing, so colour has nothing to tell apart.
+   The two controls need no script. The rules below read whether they are
+   ticked. */
+.analytics { --chart-bar: #444dbb; }
+
+.analytics-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 24px;
+}
+.analytics-head .hint { margin: 0; }
+.analytics-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 22px;
+}
+.analytics-period {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.analytics-period legend {
+    float: left;
+    margin-right: 2px;
+    padding: 0;
+    font-size: 14px;
+    color: var(--muted);
+}
+.analytics-controls label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.analytics-controls input { width: 17px; height: 17px; margin: 0; accent-color: var(--navy); }
+
+.analytics-figures {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    margin: 20px 0 6px;
+    border-top: 2px solid var(--navy-dark);
+    border-bottom: 1px solid var(--rule);
+}
+.analytics-figure { padding: 14px 18px 16px; border-left: 1px solid var(--rule-soft); }
+.analytics-figure:first-child { padding-left: 0; border-left: 0; }
+.analytics-figure dt { font-size: 14px; font-weight: 700; color: var(--muted); }
+.analytics-figure dd { margin: 0; }
+.analytics-value {
+    margin-top: 4px;
+    font: 700 26px/1.2 var(--font);
+    color: var(--ink);
+}
+/* Nothing to show yet is said quietly, not at the size of a figure */
+.analytics-value.is-empty { font-size: 17px; font-weight: 600; line-height: 1.6; color: var(--muted); }
+.analytics-sub { font-size: 14px; color: var(--muted); }
+.analytics-sub + .analytics-sub { margin-top: 6px; color: var(--ink); }
+
+.analytics-blocks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 40px;
+}
+.analytics-block h3,
+.analytics-notes h3 { margin: 22px 0 10px; font-size: 19px; }
+
+.bar-list { margin: 0; padding: 0; list-style: none; }
+.bar-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(110px, 34%) minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding: 5px 0;
+    border-radius: 4px;
+}
+.bar-row:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.bar-name { min-width: 0; overflow-wrap: anywhere; }
+.bar-removed {
+    margin-left: 4px;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: var(--rule-soft);
+    font-size: 13px;
+    color: var(--muted);
+}
+.bar-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* The longest bar leaves room for its own count after it */
+.bar-fill {
+    flex: none;
+    width: calc((100% - 52px) * var(--share) / 100);
+    min-width: 3px;
+    height: 16px;
+    border-radius: 0 4px 4px 0;
+    background: var(--chart-bar);
+}
+.bar-row:hover .bar-fill,
+.bar-row:focus-visible .bar-fill { background: var(--navy); }
+.bar-count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.bar-tip {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    z-index: 2;
+    padding: 4px 9px;
+    border-radius: 4px;
+    background: var(--ink);
+    color: #ffffff;
+    font-size: 13px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s;
+}
+.bar-row:hover .bar-tip,
+.bar-row:focus-visible .bar-tip { opacity: 1; }
+.bars-empty { margin: 0; padding: 5px 0; }
+
+.analytics-notes { margin-top: 10px; border-top: 1px solid var(--rule); }
+.analytics-notes .console-points { margin-bottom: 0; color: var(--muted); }
+
+/* The period switch: one of the two lists in each block is shown */
+.analytics:has(#analytics-all:checked) .for-month,
+.analytics:not(:has(#analytics-all:checked)) .for-all { display: none; }
+/* Charts off: the bars go and each list is a plain table of names and counts */
+.analytics:has(#analytics-charts:not(:checked)) .bar-fill { display: none; }
+.analytics:has(#analytics-charts:not(:checked)) .bar-row { border-bottom: 1px solid var(--rule-soft); }
+
+@media (max-width: 900px) {
+    .analytics-figures { grid-template-columns: repeat(2, 1fr); }
+    .analytics-figure:nth-child(odd) { padding-left: 0; border-left: 0; }
+    .analytics-figure:nth-child(n + 3) { border-top: 1px solid var(--rule-soft); }
+    .analytics-blocks { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+    .analytics-period { flex-wrap: wrap; gap: 6px 14px; }
+    .analytics-period legend { float: none; width: 100%; }
+    .analytics-figures { grid-template-columns: 1fr; }
+    .analytics-figure { padding-left: 0; border-left: 0; }
+    .analytics-figure + .analytics-figure { border-top: 1px solid var(--rule-soft); }
+    .bar-row { grid-template-columns: 1fr; gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bar-tip { transition: none; }
+}

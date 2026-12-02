@@ -1,0 +1,83 @@
+{# The Analytics tab. The two controls work without a script: the stylesheet reads whether they are ticked. #}
+<div class="analytics">
+  <div class="analytics-head">
+    <div>
+      <h2 class="section-title first">{{ analytics.month_name }}</h2>
+      <p class="hint">This month runs from {{ analytics.month_started|date:"F j" }} until now. All time is every ticket ever filed.</p>
+    </div>
+    <div class="analytics-controls">
+      <fieldset class="analytics-period">
+        <legend>The lists below show</legend>
+        <label><input type="radio" name="analytics-period" id="analytics-month" value="month" checked> This month</label>
+        <label><input type="radio" name="analytics-period" id="analytics-all" value="all"> All time</label>
+      </fieldset>
+      <label class="analytics-charts"><input type="checkbox" id="analytics-charts" checked> Show charts</label>
+    </div>
+  </div>
+
+  <dl class="analytics-figures">
+    {% with time=analytics.response_times.acknowledge %}
+    <div class="analytics-figure">
+      <dt>Mean time to acknowledge</dt>
+      <dd class="analytics-value{% if not time.tickets_this_month %} is-empty{% endif %}">{{ time.this_month_in_words }}</dd>
+      <dd class="analytics-sub">this month, over {{ time.tickets_this_month }} ticket{{ time.tickets_this_month|pluralize }}</dd>
+      <dd class="analytics-sub">All time: {{ time.all_time_in_words|lower }}, over {{ time.tickets_all_time }} ticket{{ time.tickets_all_time|pluralize }}</dd>
+    </div>
+    {% endwith %}
+    {% with time=analytics.response_times.resolve %}
+    <div class="analytics-figure">
+      <dt>Mean time to resolve</dt>
+      <dd class="analytics-value{% if not time.tickets_this_month %} is-empty{% endif %}">{{ time.this_month_in_words }}</dd>
+      <dd class="analytics-sub">this month, over {{ time.tickets_this_month }} ticket{{ time.tickets_this_month|pluralize }}</dd>
+      <dd class="analytics-sub">All time: {{ time.all_time_in_words|lower }}, over {{ time.tickets_all_time }} ticket{{ time.tickets_all_time|pluralize }}</dd>
+    </div>
+    {% endwith %}
+    <div class="analytics-figure">
+      <dt>Tickets filed</dt>
+      <dd class="analytics-value">{{ analytics.totals.tickets_this_month }}</dd>
+      <dd class="analytics-sub">this month</dd>
+      <dd class="analytics-sub">All time: {{ analytics.totals.tickets }}</dd>
+    </div>
+    <div class="analytics-figure">
+      <dt>Escalations</dt>
+      <dd class="analytics-value">{{ analytics.escalations.this_month.total }}</dd>
+      <dd class="analytics-sub">this month</dd>
+      <dd class="analytics-sub">All time: {{ analytics.escalations.all_time.total }}</dd>
+    </div>
+  </dl>
+
+  <div class="analytics-blocks">
+    <section class="analytics-block">
+      <h3>Tickets by severity</h3>
+      {% include "console/_bars.html" with listed=analytics.severity.this_month period="month" of_what="the tickets filed this month" empty="No tickets were filed this month." %}
+      {% include "console/_bars.html" with listed=analytics.severity.all_time period="all" of_what="every ticket filed" empty="No tickets have been filed yet." %}
+    </section>
+    <section class="analytics-block">
+      <h3>Escalations by tier</h3>
+      {% include "console/_bars.html" with listed=analytics.escalations.this_month period="month" of_what="the escalations this month" empty="No ticket escalated this month." %}
+      {% include "console/_bars.html" with listed=analytics.escalations.all_time period="all" of_what="every escalation" empty="No ticket has escalated yet." %}
+    </section>
+    <section class="analytics-block">
+      <h3>Top services</h3>
+      {% include "console/_bars.html" with listed=analytics.top_services.this_month period="month" of_what="the tickets filed this month" empty="No tickets were filed this month." %}
+      {% include "console/_bars.html" with listed=analytics.top_services.all_time period="all" of_what="every ticket filed" empty="No tickets have been filed yet." %}
+    </section>
+    <section class="analytics-block">
+      <h3>Top responders</h3>
+      {% include "console/_bars.html" with listed=analytics.top_responders.this_month period="month" of_what="the tickets solvers resolved this month" empty="No solver resolved a ticket this month." %}
+      {% include "console/_bars.html" with listed=analytics.top_responders.all_time period="all" of_what="every ticket a solver resolved" empty="No solver has resolved a ticket yet." %}
+    </section>
+  </div>
+
+  <div class="analytics-notes">
+    <h3>How these are counted</h3>
+    <ul class="console-points">
+      <li>Time to acknowledge runs from the moment a ticket is filed until a solver first moves it to In Progress.</li>
+      <li>Time to resolve runs from the moment a ticket is filed until a solver resolves it. A ticket that was reopened counts from its last resolution.</li>
+      <li>An override is not a solver's work, so it is left out of both times and out of the top responders. There {{ analytics.overrides.this_month|pluralize:"was,were" }} {{ analytics.overrides.this_month }} override{{ analytics.overrides.this_month|pluralize }} this month and {{ analytics.overrides.all_time }} in all.</li>
+      <li>Removed tickets are not counted: {{ analytics.totals.removed_tickets }} so far. Removed services and solvers stay in the lists, marked as removed.</li>
+      <li>The system has {{ analytics.totals.users }} active user{{ analytics.totals.users|pluralize }} and {{ analytics.totals.removed_users }} removed.</li>
+      <li>The top lists show at most {{ analytics.rows_in_a_top_list }} rows.</li>
+    </ul>
+  </div>
+</div>
