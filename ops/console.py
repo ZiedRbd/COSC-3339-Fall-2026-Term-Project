@@ -134,7 +134,7 @@ def console(request: HttpRequest) -> HttpResponse:
         "tabs": [{"key": key, "label": label, "count": tab_counts.get(key)} for key, label in TABS],
         "open_tab": wanted_tab if wanted_tab in dict(TABS) else "users",
         "users": users, "teams": teams, "services": services, "buildings": buildings, "tickets": tickets,
-        "showing_outages": showing_outages, "ended_outages": ended_outages, "analytics": analytics_numbers(),
+        "showing_outages": showing_outages, "ended_outages": ended_outages, "analytics": analytics_numbers(chosen=request.GET.get("month")),
         "ticket_total": tab_counts["tickets"], "newest_tickets": NEWEST_TICKETS, "removed": removed,
         "removed_total": tab_counts["removed"],
     })
