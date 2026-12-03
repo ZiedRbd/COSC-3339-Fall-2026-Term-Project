@@ -20,6 +20,8 @@ from unittest import mock
 import anthropic
 import httpx2
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 from PIL import Image
@@ -690,3 +692,88 @@ class TheSettingsTests(SimpleTestCase):
     def test_the_wait_for_the_ai_is_shorter_than_the_time_the_web_server_gives_a_request(self):
         # gunicorn stops a request after 30 seconds, so the reporter has to get our sentence before that
         self.assertLess(snap.SECONDS_TO_WAIT, 30)
+
+
+class TheAccuracyRunTests(SnapCase):
+    """The command that sends the labelled photos to the real API, here with the API replaced."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = Path(tempfile.mkdtemp(prefix="campusdesk-test-labelled-"))
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        labels = [
+            self.label("leak.jpg", ["Pipes"], ["medium", "high"], presentation=True),
+            self.label("wires.jpg", ["Wires"], ["critical"], must_be_critical=True),
+            self.label("lunch.jpg", [], [], shows_a_campus_problem=False),
+            self.label("socket.jpg", ["Wires"], ["low", "medium"]),
+        ]
+        for label in labels:
+            (self.folder / label["file"]).write_bytes(a_photo(size=(600, 400)).read())
+        (self.folder / "labels.json").write_text(json.dumps(labels), encoding="utf-8")
+        for name, replacement in (("PHOTOS", self.folder), ("ask_claude", self.ask_claude)):
+            replaced = mock.patch(f"ops.management.commands.snap_accuracy.{name}", replacement)
+            replaced.start()
+            self.addCleanup(replaced.stop)
+        self.ask_claude.side_effect = [
+            the_ai_says(severity="high"),
+            the_ai_says(service="Wires", hazard="exposed_wiring", severity="low"),
+            the_ai_says(shows_a_campus_problem=False),
+            the_ai_says(service="Pipes", severity="medium"),
+        ]
+
+    def label(self, file, services, severities, must_be_critical=False, shows_a_campus_problem=True,
+              presentation=False):
+        return {"file": file, "group": "A group", "what_it_is": "A photo", "accepted_services": services,
+                "accepted_severities": severities, "must_be_critical": must_be_critical,
+                "shows_a_campus_problem": shows_a_campus_problem, "for_the_presentation": presentation}
+
+    def run_it(self, *options):
+        printed = io.StringIO()
+        call_command("snap_accuracy", *options, stdout=printed)
+        return printed.getvalue().splitlines()
+
+    def test_every_photo_gets_a_line_and_the_score_is_counted(self):
+        self.assertEqual(self.run_it(), [
+            "right  leak.jpg: Pipes, high",
+            "right  wires.jpg: Wires, critical",
+            "right  lunch.jpg: none, none",
+            "WRONG service  socket.jpg: Pipes, medium",
+            "",
+            "Right service: 2 of 3",
+            "Severity within what a person would accept: 2 of 2",
+            "Hazards rated critical: 1 of 1",
+            "Photos of no problem refused: 1 of 1",
+        ])
+
+    def test_a_hazard_photo_is_scored_after_our_own_rule_was_applied(self):
+        # The AI said low for the exposed wires. Our rule made it critical, and that is what is scored.
+        self.assertIn("right  wires.jpg: Wires, critical", self.run_it())
+
+    def test_a_photo_of_no_problem_that_the_ai_takes_for_one_is_wrong(self):
+        self.ask_claude.side_effect = [the_ai_says(), the_ai_says(service="Wires", hazard="gas_smell"),
+                                       the_ai_says(), the_ai_says(service="Wires", severity="low")]
+        printed = self.run_it()
+        self.assertIn("WRONG not a problem  lunch.jpg: Pipes, high", printed)
+        self.assertIn("Photos of no problem refused: 0 of 1", printed)
+
+    def test_a_photo_the_api_did_not_answer_for_is_counted_apart(self):
+        self.ask_claude.side_effect = [an_api_error(500), the_ai_says(service="Wires", hazard="exposed_wiring"),
+                                       the_ai_says(shows_a_campus_problem=False), the_ai_says(service="Wires")]
+        printed = self.run_it()
+        self.assertEqual(printed[0], "FAILED  leak.jpg: InternalServerError")
+        self.assertEqual((printed[-5], printed[-1]), ("Right service: 2 of 2", "Photos the API did not answer for: 1"))
+
+    def test_only_the_photos_for_the_presentation_when_asked(self):
+        printed = self.run_it("--presentation")
+        self.assertEqual((printed[0], printed[2]), ("right  leak.jpg: Pipes, high", "Right service: 1 of 1"))
+        self.assertEqual(self.ask_claude.call_count, 1)
+
+    def test_it_saves_nothing(self):
+        self.run_it()
+        self.assertEqual((PhotoReading.objects.count(), Incident.objects.count()), (0, 0))
+
+    def test_without_a_key_it_stops_before_sending_anything(self):
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):
+            with self.assertRaisesMessage(CommandError, "ANTHROPIC_API_KEY is not set in .env"):
+                self.run_it()
+        self.ask_claude.assert_not_called()
