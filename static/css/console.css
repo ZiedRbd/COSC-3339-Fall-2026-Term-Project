@@ -209,10 +209,10 @@ a.analytics-step:focus-visible,
 .analytics-charts-switch { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .analytics-charts-switch input { width: 18px; height: 18px; margin: 0; accent-color: var(--navy); }
 
-/* The six figures */
+/* The eight figures */
 .analytics-tiles {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
     margin: 20px 0 8px;
 }
@@ -230,6 +230,8 @@ a.analytics-step:focus-visible,
 .tile-escalations { --tile: var(--series-escalations); }
 .tile-users { --tile: var(--gold-dark); }
 .tile-overrides { --tile: #c2477f; }
+.tile-photos { --tile: #0f8a9d; }
+.tile-kept { --tile: #5b8f22; }
 .analytics-tile dt { font-size: 15px; font-weight: 700; color: var(--ink); }
 .analytics-tile dd { margin: 0; }
 .tile-value { margin: 6px 0 8px; line-height: 1; color: var(--ink); }

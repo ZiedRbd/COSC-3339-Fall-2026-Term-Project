@@ -32,11 +32,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from django.db.models import Count, Min, Q, QuerySet
+from django.db.models import Count, F, Min, Q, QuerySet
 from django.utils import timezone
 
 from .json_settings import SETTINGS
-from .models import Incident, IncidentUpdate, User
+from .models import Incident, IncidentUpdate, PhotoReading, User
 
 # How many rows a top list shows
 TOP_LIST_LENGTH = SETTINGS["analytics"]["rows_in_a_top_list"]
@@ -251,6 +251,25 @@ def overrides(period: Period) -> dict[str, int]:
         in_period=_count(period), all_time=Count("pk"))
 
 
+def snap_and_report(period: Period) -> dict[str, int | None]:
+    """
+    Tickets filed with a photo in the period, and how often the reporter
+    kept the service the AI picked. The service of a ticket cannot be
+    changed after it is filed, so comparing the two today says what the
+    reporter chose that day. A removed ticket is not counted.
+    """
+    filed = PhotoReading.objects.filter(incident__is_deleted=False).filter(period.within("incident__created_at"))
+    counted = filed.aggregate(
+        with_a_photo=Count("pk"),
+        with_a_suggestion=Count("pk", filter=Q(suggested_service__isnull=False)),
+        service_kept=Count("pk", filter=Q(suggested_service=F("incident__service"))),
+    )
+    suggested = counted["with_a_suggestion"]
+    # No percent until the AI has suggested at least one service: nothing out of nothing is not zero percent
+    counted["percent_kept"] = round(100 * counted["service_kept"] / suggested) if suggested else None
+    return counted
+
+
 def _rows(counts: list[dict[str, Any]], which: str, limit: int | None, keep_empty: bool) -> dict[str, Any]:
     """
     One list of bars. A ranked list puts the largest count first, names
@@ -418,6 +437,7 @@ def everything(now: datetime | None = None, chosen: str | None = None) -> dict[s
         "totals": totals(period),
         "response_times": times,
         "overrides": overrides(period),
+        "snap_and_report": snap_and_report(period),
         "escalations": escalations(period),
         "severity": tickets_by_severity(period),
         "top_services": top_services(period),
