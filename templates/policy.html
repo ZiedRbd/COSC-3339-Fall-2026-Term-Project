@@ -70,7 +70,7 @@
       {% else %}
         <tr class="policy-end">
           <td>End</td>
-          <td colspan="3">The ticket turns red and unassigned, and you are notified to reassign it.</td>
+          <td colspan="3">{% if viewer_leads_team %}The ticket turns red and unassigned, and you are notified to reassign it.{% else %}The ticket turns red and unassigned, and the team lead is notified to reassign it.{% endif %}</td>
         </tr>
       {% endif %}
     </tbody>
@@ -85,7 +85,7 @@
       <span>Escalate to Administration after the last tier</span>
     </label>
     <button type="submit" class="btn-small">Save</button>
-    <p class="policy-admin-hint">The ticket still turns red and unassigned for you to reassign. With this ticked, the administrator is notified too.</p>
+    <p class="policy-admin-hint">{% if viewer_leads_team %}The ticket still turns red and unassigned for you to reassign. With this ticked, the administrator is notified too.{% else %}The ticket still turns red and unassigned for the team lead to reassign. With this ticked, every administrator is notified too.{% endif %}</p>
   </form>
 
   <h2 class="section-title">Add tier {{ next_number }}</h2>
