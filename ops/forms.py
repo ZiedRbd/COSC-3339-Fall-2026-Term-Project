@@ -6,11 +6,14 @@ from django import forms
 from django.core.files.uploadedfile import UploadedFile
 from django.utils import timezone
 
-from .json_settings import SETTINGS, SEVERITIES, picture_format_names
+from .json_settings import PICTURE_FORMAT_NAMES, SETTINGS, SEVERITIES, one_of, picture_format_names
 from .models import Building, EscalationTier, Service, Shift, Team, User
 
 ACCOUNTS = SETTINGS["accounts"]
 TICKETS = SETTINGS["tickets"]
+SNAP = SETTINGS["snap_and_report"]
+MAX_PHOTO_BYTES = SNAP["photo_max_megabytes"] * 1024 * 1024
+PHOTO_FORMATS = one_of(PICTURE_FORMAT_NAMES.values())
 
 
 class RegisterForm(forms.Form):
@@ -141,6 +144,30 @@ class IncidentForm(forms.Form):
         if keep_building is not None:
             buildings = buildings | Building.objects.filter(pk=keep_building.pk)
         self.fields["building"].queryset = buildings.order_by("name")
+
+
+class PhotoForm(forms.Form):
+    """
+    The photo a reporter sends with Snap and Report, and the few words
+    that may go with it. The ImageField opens the upload with Pillow, so
+    a file that is not really a picture is refused whatever it is called.
+    """
+    photo = forms.ImageField(error_messages={
+        "required": "Choose a photo first",
+        "invalid_image": f"That file is not a picture. Choose a {PHOTO_FORMATS} photo.",
+        "empty": "That photo is empty. Choose another one.",
+    })
+    note = forms.CharField(required=False, max_length=SNAP["note_max_characters"], error_messages={
+        "max_length": f"Keep the words that go with the photo under {SNAP['note_max_characters']} characters",
+    })
+
+    def clean_photo(self) -> UploadedFile:
+        photo = self.cleaned_data["photo"]
+        if photo.size > MAX_PHOTO_BYTES:
+            raise forms.ValidationError(f"That photo is larger than {SNAP['photo_max_megabytes']} MB")
+        if photo.image.format not in PICTURE_FORMAT_NAMES:
+            raise forms.ValidationError(f"Choose a {PHOTO_FORMATS} photo")
+        return photo
 
 
 class DateAndHourWidget(forms.MultiWidget):

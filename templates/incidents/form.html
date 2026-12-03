@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}Incident form{% endblock %}
+{% block extra_js %}
+  {% if not incident and snap_is_set_up %}<script src="{% static 'js/snap.js' %}?v=1" defer></script>{% endif %}
+{% endblock %}
 
 {% block content %}
 <div class="form-body">
@@ -9,8 +12,26 @@
     {% if not incident %}
       <p class="lead">Say what is wrong and where. The service you pick decides which team gets the ticket.</p>
     {% endif %}
-    <form method="POST" class="stacked">
+    {% if not incident and snap_is_set_up %}
+      <section class="snap" id="snap" data-url="{% url 'snap_photo' %}" aria-labelledby="snap-title">
+        <div class="snap-ask">
+          <h2 class="snap-title" id="snap-title">Snap and Report</h2>
+          <p class="snap-lead">Send a photo of the problem and the form fills itself in, with the right service picked for you.</p>
+          <label for="snap-note" class="form-label">A few words to go with the photo, optional</label>
+          <input type="text" id="snap-note" class="form-input" maxlength="{{ site_settings.snap_and_report.note_max_characters }}" placeholder="For example: this started an hour ago">
+          <button type="button" id="snap-button" class="btn-gold">Take or choose a photo</button>
+          <input type="file" id="snap-file" accept="image/jpeg,image/png,image/webp" hidden>
+        </div>
+        <figure class="snap-preview" id="snap-preview" hidden>
+          <img id="snap-image" alt="The photo you chose">
+          <span class="snap-scan" aria-hidden="true"></span>
+        </figure>
+        <p class="snap-status" id="snap-status" role="status" aria-live="polite"></p>
+      </section>
+    {% endif %}
+    <form method="POST" class="stacked" id="ticket-form">
       {% csrf_token %}
+      {% if not incident %}<input type="hidden" name="photo_reading" id="snap-reading" value="{{ photo_reading }}">{% endif %}
 
       <div class="form-item">
         <label for="{{ form.title.id_for_label }}" class="form-label">Title</label>
