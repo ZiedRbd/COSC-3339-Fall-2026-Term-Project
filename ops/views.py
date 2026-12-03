@@ -12,7 +12,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 
-from .access import can_override
+from .access import can_edit_schedule_and_policy, can_override, is_admin
 from .json_settings import SETTINGS
 from .forms import AvatarForm, EscalationTierForm, IncidentForm, LoginForm, RegisterForm, ShiftForm
 from .lifecycle import ALLOWED_TRANSITIONS, STATUS_LABELS
@@ -571,6 +571,8 @@ def _schedule_page(request: HttpRequest, team: Team, form: ShiftForm, editing: S
     return render(request, "schedule.html", {
         "team": team, "form": form, "editing": editing, "open_form": open_form,
         "shifts": _future_shifts(team), "secondary_shifts": _future_shifts(team, "secondary"),
+        # An administrator came here from the console. The team's lead came from the calendar.
+        "back_to_console": is_admin(request.user) and not is_lead(request.user, team),
     })
 
 
@@ -579,16 +581,19 @@ def _solver_name(shift: Shift) -> str:
 
 
 def _report_pickups(request: HttpRequest, count: int) -> None:
-    """Tell the lead when a schedule change handed out tickets that were waiting."""
+    """Tell whoever changed the schedule when the change handed out tickets that were waiting."""
     if count:
         messages.success(request, f"{count} waiting ticket{'s' if count != 1 else ''} assigned to the solver on call")
 
 
-def _lead_only(request: HttpRequest, team: Team) -> HttpResponse | None:
-    """The redirect to send a non-lead away with, or None when they lead the team."""
-    if is_lead(request.user, team):
+def _schedule_editors_only(request: HttpRequest, team: Team) -> HttpResponse | None:
+    """
+    The redirect that sends away somebody who may not edit this team's
+    schedule, or None for the team's lead and for an administrator.
+    """
+    if can_edit_schedule_and_policy(request.user, team):
         return None
-    messages.error(request, f"Only the lead of {team.name} can edit its schedule")
+    messages.error(request, f"Only the lead of {team.name} or an administrator can edit its schedule")
     return redirect("profile")
 
 
@@ -596,13 +601,14 @@ def _lead_only(request: HttpRequest, team: Team) -> HttpResponse | None:
 def schedule(request: HttpRequest, team_id: int) -> HttpResponse:
     """
     One team's on-call schedule: the upcoming primary and secondary shifts
-    and a form to add one. Only the team's lead gets in. A new shift is
+    and a form to add one. Only the team's lead and an administrator get
+    in. A new shift is
     checked together with the rest of the future shifts of its role, so a
     gap or an overlap is refused with a message naming the day and the
     window.
     """
     team = get_object_or_404(Team, pk=team_id, is_active=True)
-    denied = _lead_only(request, team)
+    denied = _schedule_editors_only(request, team)
     if denied:
         return denied
     if request.method == "POST":
@@ -631,7 +637,7 @@ def shift_edit(request: HttpRequest, team_id: int, shift_id: int) -> HttpRespons
     """Change one upcoming shift. Same checks as adding one."""
     team = get_object_or_404(Team, pk=team_id, is_active=True)
     shift = get_object_or_404(Shift, pk=shift_id, team=team)
-    denied = _lead_only(request, team)
+    denied = _schedule_editors_only(request, team)
     if denied:
         return denied
     original_start, original_end = shift.starts_at, shift.ends_at
@@ -684,7 +690,7 @@ def shift_delete(request: HttpRequest, team_id: int, shift_id: int) -> HttpRespo
     """
     team = get_object_or_404(Team, pk=team_id, is_active=True)
     shift = get_object_or_404(Shift, pk=shift_id, team=team)
-    denied = _lead_only(request, team)
+    denied = _schedule_editors_only(request, team)
     if denied:
         return denied
     if request.method == "POST":
@@ -706,8 +712,9 @@ def calendar(request: HttpRequest) -> HttpResponse:
     One week of on-call cover: a row per team, a column per day, and in
     each cell who covers which hours. Solvers see every team they are on
     or lead, and a lead gets a link to edit the schedule of the teams they
-    lead. Reporters have no schedule to look at and are sent to their
-    profile. The week starts on Monday; ?start=YYYY-MM-DD picks another.
+    lead. An administrator who is a solver gets that link on every row.
+    Reporters have no schedule to look at and are sent to their profile.
+    The week starts on Monday; ?start=YYYY-MM-DD picks another.
     """
     if request.user.role != "solver":
         messages.error(request, "The calendar is for solvers")
@@ -747,7 +754,8 @@ def calendar(request: HttpRequest) -> HttpResponse:
                         # Already over: shown greyed out, and not on the schedule page
                         "past": ends <= now,
                     })
-        team_rows.append({"team": team, "cells": cells, "can_edit": is_lead(request.user, team)})
+        team_rows.append({"team": team, "cells": cells,
+                          "can_edit": can_edit_schedule_and_policy(request.user, team)})
 
     return render(request, "calendar.html", {
         "days": days, "rows": team_rows, "today": today,
@@ -760,7 +768,8 @@ def calendar(request: HttpRequest) -> HttpResponse:
 @transaction.atomic
 def team_policy(request: HttpRequest, team_id: int) -> HttpResponse:
     """
-    One team's escalation policy. Only the lead gets in. Tier 1 is always
+    One team's escalation policy. Only the team's lead and an
+    administrator get in. Tier 1 is always
     the on-call solver and cannot be removed, so a policy never has fewer
     than one tier; its wait can be changed. Every later tier can be
     changed in its row or removed, and a new tier is added at the end.
@@ -769,8 +778,8 @@ def team_policy(request: HttpRequest, team_id: int) -> HttpResponse:
     A checkbox under the table adds Administration as the last tier.
     """
     team = get_object_or_404(Team, pk=team_id, is_active=True)
-    if not is_lead(request.user, team):
-        messages.error(request, f"Only the lead of {team.name} can edit its escalation policy")
+    if not can_edit_schedule_and_policy(request.user, team):
+        messages.error(request, f"Only the lead of {team.name} or an administrator can edit its escalation policy")
         return redirect("profile")
     if request.method == "POST":
         # One edit at a time per team, so two submissions never take the same tier number
@@ -853,6 +862,8 @@ def team_policy(request: HttpRequest, team_id: int) -> HttpResponse:
     return render(request, "policy.html", {
         "team": team, "rows": tier_rows, "add_form": add_form, "next_number": tiers[-1].tier_number + 1,
         "has_administration": administration is not None,
+        # The page says "you are notified" to the lead, and names the lead to an administrator
+        "viewer_leads_team": is_lead(request.user, team),
     })
 
 
