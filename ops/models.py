@@ -368,3 +368,46 @@ class Outage(models.Model):
     def is_automatic(self) -> bool:
         """True when the system opened it, and no administrator did."""
         return self.created_by_id is None
+
+
+# What the AI read from one photo a reporter sent with Snap and Report.
+# It keeps the photo, what the AI suggested for the ticket form, and the
+# two lines a solver reads on the ticket page. A suggested_service that
+# is empty means there was no suggestion: the AI could not be reached,
+# or it said the photo shows no problem. incident is filled in when the
+# reporter files the ticket the photo belongs to, and stays empty for a
+# photo that was read and never filed.
+class PhotoReading(models.Model):
+    HAZARD_CHOICES = [
+        ("none", "No hazard"),
+        ("water_near_electricity", "Water near electricity"),
+        ("smoke_or_burning", "Smoke or burning"),
+        ("gas_smell", "A smell of gas"),
+        ("exposed_wiring", "Exposed wiring"),
+    ]
+    reporter = models.ForeignKey(User, on_delete=models.PROTECT, related_name="photo_readings")
+    # The photo after it was made smaller and stripped of its hidden data
+    photo = models.ImageField(upload_to="tickets/")
+    # The few words the reporter typed with the photo, if any
+    note = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    suggested_title = models.CharField(max_length=200, blank=True)
+    suggested_description = models.TextField(blank=True)
+    suggested_service = models.ForeignKey(Service, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    suggested_severity = models.CharField(max_length=20, blank=True)
+    hazard = models.CharField(max_length=30, choices=HAZARD_CHOICES, default="none")
+    # True when the AI named a hazard and gave a lower severity, so our own rule raised it to critical
+    raised_to_critical = models.BooleanField(default=False)
+    # Written by the AI for the solver who is sent to look at the problem
+    what_the_photo_shows = models.TextField(blank=True)
+    what_to_check_first = models.TextField(blank=True)
+    incident = models.OneToOneField(Incident, on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name="photo_reading")
+
+    class Meta:
+        ordering = ["-created_at"]
+        # The limit on photos in an hour counts one reporter's recent rows
+        indexes = [models.Index(fields=["reporter", "created_at"])]
+
+    def __str__(self) -> str:
+        return f"Photo read for {self.reporter}"
