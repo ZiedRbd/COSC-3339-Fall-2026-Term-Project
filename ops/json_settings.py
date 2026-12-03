@@ -79,6 +79,18 @@ def picture_formats(value: Any) -> str | None:
         return f"must be a list with at least one of: {known}"
 
 
+def text_naming_the_service(value: Any) -> str | None:
+    # The banner message is built by putting the name of the service where {service} stands
+    # 200 characters and a service name of 100 still fit the 300 the database column holds
+    sentence = "must be text of at most 200 characters with {service} once, where the name of the service goes"
+    if type(value) is not str or value.count("{service}") != 1 or len(value) > 200:
+        return sentence
+    try:
+        value.format(service="a service")
+    except (KeyError, IndexError, ValueError):
+        return sentence
+
+
 def time_zone(value: Any) -> str | None:
     if value not in available_timezones():
         return "must be a time zone name such as America/Chicago"
@@ -126,10 +138,21 @@ EXPECTED = {
     },
     "administrator_console": {
         "newest_tickets_shown": whole_number(10, 5000),
+        "ended_outages_shown": whole_number(5, 5000),
+    },
+    "analytics": {
+        "rows_in_a_top_list": whole_number(3, 20),
     },
     "notifications": {
         "unread_shown_in_the_bell": whole_number(1, 100),
         "minutes_email_is_paused_after_a_failure": whole_number(0, 1440),
+    },
+    "outage_banner": {
+        "tickets_on_one_service_that_open_an_outage": whole_number(2, 1000),
+        "minutes_those_tickets_are_filed_within": whole_number(1, 1440),
+        "message_the_system_writes": text_naming_the_service,
+        "message_min_characters": whole_number(2, 100),
+        "message_max_characters": whole_number(20, 300),
     },
     "email_server": {
         "host": text,
@@ -151,6 +174,7 @@ NOT_ABOVE = [
     (("override_and_removal", "reason_min_characters"), ("override_and_removal", "reason_max_characters")),
     (("escalation_policy", "new_team_minutes_for_the_on_call_solver"), ("escalation_policy", "tier_wait_max_minutes")),
     (("escalation_policy", "new_team_minutes_for_the_team_lead"), ("escalation_policy", "tier_wait_max_minutes")),
+    (("outage_banner", "message_min_characters"), ("outage_banner", "message_max_characters")),
 ]
 
 

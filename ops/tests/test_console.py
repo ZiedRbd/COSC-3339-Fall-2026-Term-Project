@@ -44,7 +44,7 @@ class AccessTests(ConsoleCase):
         response = self.client.get("/console/?tab=teams")
         self.assertEqual(response.context["open_tab"], "teams")
         self.assertEqual([tab["label"] for tab in response.context["tabs"]],
-                         ["Users", "Teams", "Services", "Buildings", "Tickets", "Removed"])
+                         ["Users", "Teams", "Services", "Buildings", "Tickets", "Outages", "Analytics", "Removed"])
         for shown in ("Ann Ames", "Plumbing", "Pipes", "Dripping tap", "Team lead", "Administrator"):
             self.assertContains(response, shown)
         self.assertContains(response, f"/console/tickets/{ticket.pk}/override/")

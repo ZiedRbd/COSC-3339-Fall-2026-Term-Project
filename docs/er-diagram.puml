@@ -194,6 +194,17 @@ entity "NOTIFICATION" as note {
   emailed_at : datetime
 }
 
+entity "OUTAGE" as outage {
+  * id : int <<PK>>
+  --
+  service_id : int <<FK>>
+  * message : varchar
+  * started_at : datetime
+  created_by_id : int <<FK>>
+  ended_at : datetime
+  ended_by_id : int <<FK>>
+}
+
 team ||--o{ tier : "has"
 user |o--o{ tier : "named in"
 user ||--o{ note : "receives"
@@ -204,5 +215,8 @@ user |o--o{ service : "removed by"
 user |o--o{ incident : "removed by"
 user |o--o{ building : "removed by"
 building |o--o{ incident : "is where"
+service |o--o{ outage : "is about"
+user |o--o{ outage : "announced by"
+user |o--o{ outage : "ended by"
 
 @enduml

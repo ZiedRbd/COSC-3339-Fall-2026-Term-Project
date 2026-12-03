@@ -9,14 +9,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Zilla+Slab:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'css/base.css' %}?v=39">
+    <link rel="stylesheet" href="{% static 'css/base.css' %}?v=40">
     <link rel="stylesheet" href="{% static 'css/components.css' %}?v=39">
     <link rel="stylesheet" href="{% static 'css/incidents.css' %}?v=39">
     <link rel="stylesheet" href="{% static 'css/profile.css' %}?v=39">
     <link rel="stylesheet" href="{% static 'css/calendar.css' %}?v=39">
     <link rel="stylesheet" href="{% static 'css/pages.css' %}?v=39">
     <link rel="stylesheet" href="{% static 'css/animations.css' %}?v=39">
-    <link rel="stylesheet" href="{% static 'css/console.css' %}?v=1">
+    <link rel="stylesheet" href="{% static 'css/console.css' %}?v=3">
     <script src="{% static 'js/notifications.js' %}?v=5" defer></script>
     {% block extra_js %}{% endblock %}
 </head>
@@ -168,6 +168,24 @@
         </div>
     </header>
     {% endwith %}
+
+    {% if open_outages %}
+    <aside class="outage-banner" aria-label="Known problems">
+        <ul class="outage-list">
+            {% for outage in open_outages %}
+                <li class="outage-item">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 3 2 20h20L12 3z"/>
+                        <path d="M12 10v4"/>
+                        <path d="M12 17h.01"/>
+                    </svg>
+                    <span class="outage-text"><strong>{% if outage.service %}{{ outage.service.name }}{% else %}Notice{% endif %}:</strong> {{ outage.message }}</span>
+                    <time class="outage-since" datetime="{{ outage.started_at|date:'c' }}">Since {{ outage.started_at|date:"M j, g:i A" }}</time>
+                </li>
+            {% endfor %}
+        </ul>
+    </aside>
+    {% endif %}
 
     {% block hero %}{% endblock %}
 

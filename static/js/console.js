@@ -90,4 +90,24 @@
             });
         });
     });
+
+    // Analytics: choosing a month loads it straight away, and whether the
+    // charts show is remembered on this computer. The stylesheet does the
+    // hiding, so the tab works the same with this part missing.
+    const picker = document.querySelector(".analytics-pick");
+    if (picker) {
+        picker.classList.add("picks-on-change");
+        picker.querySelector("select").addEventListener("change", function () { picker.submit(); });
+        const charts = document.getElementById("analytics-charts");
+        const kept = "campusdesk-analytics-charts";
+        try {
+            const choice = window.localStorage.getItem(kept);
+            if (choice !== null) charts.checked = choice === "yes";
+        } catch (error) { /* Private windows may refuse storage; the default stays */ }
+        charts.addEventListener("change", function () {
+            try {
+                window.localStorage.setItem(kept, charts.checked ? "yes" : "no");
+            } catch (error) { /* Nothing to remember it in */ }
+        });
+    }
 })();
