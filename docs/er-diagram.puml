@@ -205,6 +205,24 @@ entity "OUTAGE" as outage {
   ended_by_id : int <<FK>>
 }
 
+entity "PHOTO_READING" as photo_reading {
+  * id : int <<PK>>
+  --
+  * reporter_id : int <<FK>>
+  * photo : varchar
+  note : varchar
+  * created_at : datetime
+  suggested_title : varchar
+  suggested_description : text
+  suggested_service_id : int <<FK>>
+  suggested_severity : varchar
+  * hazard : varchar
+  * raised_to_critical : boolean
+  what_the_photo_shows : text
+  what_to_check_first : text
+  incident_id : int <<FK>>
+}
+
 team ||--o{ tier : "has"
 user |o--o{ tier : "named in"
 user ||--o{ note : "receives"
@@ -218,5 +236,8 @@ building |o--o{ incident : "is where"
 service |o--o{ outage : "is about"
 user |o--o{ outage : "announced by"
 user |o--o{ outage : "ended by"
+user ||--o{ photo_reading : "sent by"
+service |o--o{ photo_reading : "suggested for"
+incident |o--o| photo_reading : "filed with"
 
 @enduml

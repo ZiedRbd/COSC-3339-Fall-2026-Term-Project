@@ -30,6 +30,9 @@ erDiagram
     SERVICE o|--o{ OUTAGE : "is about"
     USER o|--o{ OUTAGE : "announced by"
     USER o|--o{ OUTAGE : "ended by"
+    USER ||--o{ PHOTO_READING : "sent by"
+    SERVICE o|--o{ PHOTO_READING : "suggested for"
+    INCIDENT o|--o| PHOTO_READING : "filed with"
     BUILDING o|--o{ INCIDENT : "is where"
     INCIDENT o|--o{ NOTIFICATION : "is about"
 
@@ -167,6 +170,23 @@ erDiagram
         datetime emailed_at "nullable, when the email went out"
     }
 
+    PHOTO_READING {
+        int id PK
+        int reporter_id FK
+        string photo "path of the file under MEDIA_ROOT"
+        string note "the words the reporter typed with the photo"
+        datetime created_at
+        string suggested_title
+        string suggested_description
+        int suggested_service_id FK "nullable, empty when the AI suggested none"
+        string suggested_severity "low, medium, high, critical or empty"
+        string hazard "none, water_near_electricity, smoke_or_burning, gas_smell, exposed_wiring"
+        boolean raised_to_critical "true when our own rule raised the severity"
+        string what_the_photo_shows "written by the AI for the solver"
+        string what_to_check_first "written by the AI for the solver"
+        int incident_id FK "nullable, unique, set when the ticket is filed"
+    }
+
     OUTAGE {
         int id PK
         int service_id FK "nullable, empty for an announcement about no one service"
@@ -202,6 +222,9 @@ erDiagram
 | Incident → Notification | one-to-many, optional | `NOTIFICATION.incident_id` |
 | Service → Outage | one-to-many, optional | `OUTAGE.service_id` |
 | User → Outage (announced by, ended by) | one-to-many, optional | `OUTAGE.created_by_id`, `OUTAGE.ended_by_id` |
+| User → Photo Reading | one-to-many | `PHOTO_READING.reporter_id` |
+| Service → Photo Reading (suggested) | one-to-many, optional | `PHOTO_READING.suggested_service_id` |
+| Incident → Photo Reading | one-to-one, optional | `PHOTO_READING.incident_id` |
 | Building → Incident | one-to-many, optional | `INCIDENT.building_id` |
 | User → User, Team, Service, Building, Incident (removed by) | one-to-many, optional | `removed_by_id` on each of the five tables |
 

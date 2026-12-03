@@ -58,6 +58,7 @@ COSC-3339-Fall-2026-Term-Project/
 │   ├── overrides.py            Forcing a status or a solver on a ticket, with a reason
 │   ├── outages.py              The outage banner: when one goes up by itself, when it comes down, and what an administrator does
 │   ├── analytics.py            The numbers on the Analytics tab, each worked out from the ticket timeline
+│   ├── snap.py                 Snap and Report: a photo is read by the Claude API and fills in the ticket form
 │   ├── templatetags/status.py  Shows a status by its label
 │   ├── tests/                  Automated tests, one file per purpose
 │   ├── apps.py                 Application configuration
@@ -68,7 +69,8 @@ COSC-3339-Fall-2026-Term-Project/
 │       ├── seed_checkpoint.py  Adds the demo administrator and auditor when they are missing
 │       ├── seed_shifts.py      Seeds 24/7 on-call shifts, for a week or up to a chosen day
 │       ├── escalate.py         One pass of the escalation timer, run every minute on the server
-│       └── loadtest.py         Times the incident list as the number of tickets grows; saves nothing
+│       ├── loadtest.py         Times the incident list as the number of tickets grows; saves nothing
+│       └── snap_accuracy.py    Sends the labelled test photos to the Claude API and prints the score; saves nothing
 ├── templates/                  HTML pages
 │   ├── base.html               Shared layout and navigation
 │   ├── home.html
@@ -103,7 +105,8 @@ COSC-3339-Fall-2026-Term-Project/
 │   │   ├── filter.js           Severity filtering on the incident list
 │   │   ├── transition.js       Confirmation modal for status changes
 │   │   ├── schedule.js         Shift form popup and confirmation on the schedule page
-│   │   └── notifications.js    Opens and closes the bell's list and lays out each notification
+│   │   ├── notifications.js    Opens and closes the bell's list and lays out each notification
+│   │   └── snap.js             Snap and Report: sends the photo and fills in the ticket form with the answer
 │   └── images/
 │       ├── favicon.svg         Browser tab icon
 │       └── profile_icon.jpeg   Picture shown until a user uploads their own
@@ -129,8 +132,8 @@ COSC-3339-Fall-2026-Term-Project/
 
 Every limit, number and piece of wording that may need to change lives in `config/settings.json`, grouped by
 what it belongs to: tickets, the escalation policy, the on-call schedule, overrides and removals, the auditor,
-accounts, the administrator console, analytics, notifications, the outage banner, the email server, the site and the
-building search. Each
+accounts, the administrator console, analytics, notifications, the outage banner, Snap and Report, the email server,
+the site and the building search. Each
 setting is named after what it is, for example `max_tickets_a_solver_can_hold` or `reason_min_characters`.
 
 - The file is read once, when the server starts, and kept in memory. After editing it, restart the server.
@@ -166,6 +169,9 @@ between statuses are part of the program. The sizes of database columns need a m
 | Incident → Notification | one-to-many, optional | `Notification.incident` |
 | Service → Outage | one-to-many, optional | `Outage.service` |
 | User → Outage | one-to-many, optional | `Outage.created_by`, `Outage.ended_by` |
+| User → PhotoReading | one-to-many | `PhotoReading.reporter` |
+| Service → PhotoReading | one-to-many, optional | `PhotoReading.suggested_service` |
+| Incident → PhotoReading | one-to-one, optional | `PhotoReading.incident` |
 | Building → Incident | one-to-many, optional | `Incident.building` |
 | User → User, Team, Service, Building, Incident (removed by) | one-to-many, optional | `removed_by` on each of the five models |
 
@@ -247,6 +253,32 @@ Only legal moves are accepted; an illegal move (skipping a step, or going backwa
 **What an administrator does.** The Outages tab of the console lists the banners that are showing and the ones that ended. An administrator announces an outage by hand, for one service or for none, changes the message of any banner, and ends any outage, including the ones the system opened. An outage an administrator announced stays until an administrator ends it. Ending one keeps the row, with who ended it and when: like everything else here, nothing is erased.
 
 The rules are in `ops/outages.py`, and the numbers and the message the system writes are in `config/settings.json`.
+
+## Snap and Report
+
+**What it is.** On the Report a problem form a reporter can send a photo of the problem, with a few words if they like. An AI model reads the photo and fills in the title, the description, the service and the severity. The reporter checks the form, adds the building and the room, changes whatever is wrong, and submits the ticket as usual. Nothing is filed until they do.
+
+**Why.** The service decides which team gets a ticket, and it cannot be changed once the ticket is filed. A reporter who picks the wrong service sends the ticket to the wrong team, where it waits. Most reporters do not know which team owns a problem. The AI picks the service from what the photo shows.
+
+**How it works.** The code is `ops/snap.py`, three steps with one function each. `prepare_photo` makes the photo smaller and saves it again as a JPEG, which also drops what a phone hides in the file, such as where it was taken. `ask_claude` is the only function in the project that talks to the Claude API: it sends the photo, the fixed instructions in `SYSTEM_PROMPT`, the names of the services in use and the reporter's words, and it asks for an answer that fits a form written as a JSON schema, so the answer is always the same eight fields. `read_photo` checks that answer against our own rules and saves it as a `PhotoReading` row.
+
+**Our rules win over the AI.**
+
+- It can only suggest a service that is in use and one of the four severities. The schema allows nothing else, and the code checks again and drops anything else.
+- A hazard it names, which is water near electricity, smoke or burning, a smell of gas or exposed wiring, always means Critical, whatever severity it gave. The reporter is told a safety rule raised it.
+- Text inside a photo is described and never followed as an instruction, and neither are the reporter's words.
+- It never files a ticket. The reporter reads the form and presses the button.
+- A reporter can send a limited number of photos in an hour, and only somebody who can file a ticket can send one.
+
+**For solvers.** A ticket filed with a photo shows the photo on its page with two lines the AI wrote for whoever is sent: what the photo shows and what to check first, with any hazard above them, marked as written by AI. The first entry on the timeline says what the AI suggested and whether the reporter kept it or changed it.
+
+**For administrators.** The Analytics tab counts the tickets filed with a photo and shows how often the reporter kept the service the AI picked.
+
+**When the AI is not there.** A server with no key shows the form as it always was. When the AI is slow, busy or cannot be reached, the reporter reads one sentence saying so, fills in the form themselves, and the photo is still attached to the ticket.
+
+**Testing.** `ops/tests/test_snap.py` replaces `ask_claude` with fixed answers, so the tests need no key and no network: they prove what our code does with any answer. `python manage.py snap_accuracy` sends the labelled photos in `evaluation/snap_photos/` to the real API and prints how many came back with the right service; each photo there has a row in `labels.json` saying what the right answer is, and `CREDITS.md` names where it came from.
+
+**Setting it up.** The key goes in `.env` as `ANTHROPIC_API_KEY`. The model and the limits are in the `snap_and_report` section of `config/settings.json`.
 
 ## Analytics
 
