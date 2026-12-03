@@ -13,7 +13,7 @@
       <p class="lead">Say what is wrong and where. The service you pick decides which team gets the ticket.</p>
     {% endif %}
     {% if not incident and snap_is_set_up %}
-      <section class="snap" id="snap" data-url="{% url 'snap_photo' %}" aria-labelledby="snap-title">
+      <section class="snap" id="snap" data-url="{% url 'snap_photo' %}" data-longest-side="{{ site_settings.snap_and_report.photo_longest_side_in_pixels }}" aria-labelledby="snap-title">
         <div class="snap-ask">
           <h2 class="snap-title" id="snap-title">Snap and Report</h2>
           <p class="snap-lead">Send a photo of the problem and the form fills itself in, with the right service picked for you.</p>

@@ -36,6 +36,24 @@
     box.addEventListener("change", unmark, { once: true });
   }
 
+  // A phone photo is several megabytes. Sent at the size the server keeps anyway, it uploads in a moment.
+  async function madeSmaller(photo) {
+    try {
+      const picture = await createImageBitmap(photo);
+      const longestSide = Number(block.dataset.longestSide);
+      const scale = Math.min(1, longestSide / Math.max(picture.width, picture.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(picture.width * scale);
+      canvas.height = Math.round(picture.height * scale);
+      canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
+      const smaller = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+      return smaller || photo;
+    } catch (error) {
+      // A browser that cannot do this sends the photo as it is, and the server makes it smaller
+      return photo;
+    }
+  }
+
   async function readPhoto(photo) {
     image.src = URL.createObjectURL(photo);
     preview.hidden = false;
@@ -44,7 +62,7 @@
     say("Reading your photo");
 
     const sent = new FormData();
-    sent.append("photo", photo);
+    sent.append("photo", await madeSmaller(photo), "photo.jpg");
     sent.append("note", note.value);
     let answer;
     try {
