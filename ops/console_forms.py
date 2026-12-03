@@ -6,7 +6,9 @@ from django import forms
 from .forms import RegisterForm
 from .json_settings import SETTINGS, password_rules_sentence
 from .models import Building, Incident, Service, Team, TeamMember, User
+from .outages import MAX_MESSAGE, MIN_MESSAGE, message_problem
 from .overrides import HELD
+from .timeline import clean_reason
 
 ROLES = [("reporter", "Reporter"), ("solver", "Solver"), ("auditor", "Auditor")]
 CRITICALITIES = [("low", "Low"), ("medium", "Medium"), ("high", "High"), ("critical", "Critical")]
@@ -196,3 +198,31 @@ class BuildingForm(forms.Form):
             setattr(building, name, self.cleaned_data[name])
         building.save()
         return building
+
+
+class OutageMessageForm(forms.Form):
+    """The words an outage banner shows."""
+    message = forms.CharField(
+        label="Message", error_messages={"required": "Write the message the banner shows"},
+        widget=forms.Textarea(attrs={**INPUT, "rows": 3, "maxlength": MAX_MESSAGE}),
+        help_text=f"What everybody reads at the top of every page. {MIN_MESSAGE} to {MAX_MESSAGE} characters.")
+
+    def clean_message(self) -> str:
+        message = clean_reason(self.cleaned_data["message"])
+        problem = message_problem(message)
+        if problem:
+            raise forms.ValidationError(problem)
+        return message
+
+
+class OutageForm(OutageMessageForm):
+    """A new outage: the service it is about, or none, and the words its banner shows."""
+    service = forms.ModelChoiceField(
+        queryset=Service.objects.none(), required=False, empty_label="No one service", label="Service",
+        widget=forms.Select(attrs=INPUT),
+        help_text="Leave it empty for an announcement that is not about one service.")
+    field_order = ["service", "message"]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["service"].queryset = Service.objects.filter(is_active=True).order_by("name")

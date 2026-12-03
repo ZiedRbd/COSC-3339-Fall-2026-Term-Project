@@ -56,6 +56,7 @@ COSC-3339-Fall-2026-Term-Project/
 │   ├── outcome.py              What a rule answers with: whether it happened, and the sentences to show
 │   ├── removal.py              Removing and restoring users, teams, services, buildings and tickets
 │   ├── overrides.py            Forcing a status or a solver on a ticket, with a reason
+│   ├── outages.py              The outage banner: when one goes up by itself, when it comes down, and what an administrator does
 │   ├── templatetags/status.py  Shows a status by its label
 │   ├── tests/                  Automated tests, one file per purpose
 │   ├── apps.py                 Application configuration
@@ -127,7 +128,8 @@ COSC-3339-Fall-2026-Term-Project/
 
 Every limit, number and piece of wording that may need to change lives in `config/settings.json`, grouped by
 what it belongs to: tickets, the escalation policy, the on-call schedule, overrides and removals, the auditor,
-accounts, the administrator console, notifications, the email server, the site and the building search. Each
+accounts, the administrator console, notifications, the outage banner, the email server, the site and the
+building search. Each
 setting is named after what it is, for example `max_tickets_a_solver_can_hold` or `reason_min_characters`.
 
 - The file is read once, when the server starts, and kept in memory. After editing it, restart the server.
@@ -161,6 +163,8 @@ between statuses are part of the program. The sizes of database columns need a m
 | User → EscalationTier (named person) | one-to-many, optional | `EscalationTier.escalate_to_user` |
 | User → Notification | one-to-many | `Notification.user` |
 | Incident → Notification | one-to-many, optional | `Notification.incident` |
+| Service → Outage | one-to-many, optional | `Outage.service` |
+| User → Outage | one-to-many, optional | `Outage.created_by`, `Outage.ended_by` |
 | Building → Incident | one-to-many, optional | `Incident.building` |
 | User → User, Team, Service, Building, Incident (removed by) | one-to-many, optional | `removed_by` on each of the five models |
 
@@ -230,6 +234,18 @@ Only legal moves are accepted; an illegal move (skipping a step, or going backwa
 **Tickets, services and teams.** The tickets a removed solver was working on go back to waiting and the queue hands them out again. A removed service takes no new tickets, and the ones it has carry on. A team cannot be removed while it owns a service or has an unfinished ticket: its services move to another team first and its open tickets follow them into that team's queue. A removed team keeps its members, its policy and the shifts that were worked; the shifts it has not worked yet are dropped, so its solvers are free for other teams. It is restored with the services it handed over and their unfinished tickets, unless an administrator has since given a service to another team by hand. It comes back with no schedule, and only once it has an active lead and every tier that names a person names one who can still take a ticket. An administrator can remove a ticket at any status with a reason, which is written to its timeline. A restored ticket that someone was working on waits for a solver again, with the team that handles its service today. A ticket always goes to the team that owns its service, or stays with its own team when that one is gone.
 
 **Two people at once.** Each rule first waits for anyone else who is changing the same row, then reads it again. Two administrators pressing the same button at the same moment are taken one after the other, and the second is told the thing is already done.
+
+## Outage Banner
+
+**What it is.** When several people report the same service within a few minutes, it is almost certainly one problem. The system then opens an outage for that service by itself, and a banner at the top of every page says the problem is known, to people who are signed in and people who are not. It is there on the ticket form too, which is where it saves a reporter from filing the same problem again.
+
+**When one goes up.** A service gets an outage when the number of unfinished tickets filed against it within the last few minutes reaches the number in the settings file: five tickets within fifteen minutes as shipped. The check runs when a ticket is filed, so the banner appears with the ticket that reaches the number, and again from the minute job. A service has one banner at a time. Every administrator and the lead of the team that owns the service are notified.
+
+**When it comes down.** An outage the system opened ends by itself once the tickets behind it are finished: no unfinished ticket against the service is left from the minutes that opened it or from the time since. The banner tells people not to report the problem again, so tickets no longer arriving proves nothing; the tickets being resolved does. After an outage ends, only tickets filed after that moment count toward a new one, so a banner that was taken down does not come straight back.
+
+**What an administrator does.** The Outages tab of the console lists the banners that are showing and the ones that ended. An administrator announces an outage by hand, for one service or for none, changes the message of any banner, and ends any outage, including the ones the system opened. An outage an administrator announced stays until an administrator ends it. Ending one keeps the row, with who ended it and when: like everything else here, nothing is erased.
+
+The rules are in `ops/outages.py`, and the numbers and the message the system writes are in `config/settings.json`.
 
 ## Override and Closure
 

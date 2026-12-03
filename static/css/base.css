@@ -426,3 +426,52 @@ a { color: var(--navy); }
     .cta-long { display: none; }
     .cta-short { display: inline; }
 }
+
+/* ---------- Outage banner ----------
+   A strip under the top bar on every page while a known problem is
+   open. The bar is fixed, so the strip starts below it, and whatever
+   comes next gives up the room it kept for the bar. */
+.outage-banner {
+    margin-top: var(--bar-height);
+    background: var(--amber-tint);
+    border-bottom: 3px solid var(--gold-dark);
+    color: var(--ink);
+}
+.outage-list {
+    max-width: var(--column);
+    margin: 0 auto;
+    padding: 10px 24px;
+    list-style: none;
+}
+.outage-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 4px 0;
+    line-height: 1.45;
+}
+.outage-item svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    fill: none;
+    stroke: var(--amber);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.outage-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.outage-since { flex: none; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.outage-banner + .home-band {
+    padding-top: 0;
+    min-height: calc(100vh - var(--bar-height));
+    min-height: calc(100svh - var(--bar-height));
+}
+.outage-banner + .page { padding-top: 32px; }
+@media (max-width: 640px) {
+    .outage-list { padding: 8px 14px; }
+    .outage-item { flex-wrap: wrap; }
+    .outage-since { flex-basis: 100%; padding-left: 30px; }
+    .outage-banner + .page { padding-top: 20px; }
+}

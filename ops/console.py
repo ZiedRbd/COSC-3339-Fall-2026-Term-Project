@@ -20,10 +20,12 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from .access import can_override, is_admin
-from .console_forms import BuildingForm, ServiceForm, TeamForm, UserForm, full_name
+from .console_forms import (BuildingForm, OutageForm, OutageMessageForm, ServiceForm, TeamForm, UserForm,
+                            full_name)
 from .json_settings import SETTINGS
 from .lifecycle import STATUS_LABELS
-from .models import Building, EscalationTier, Incident, Service, Team, TeamMember, User
+from .models import Building, EscalationTier, Incident, Outage, Service, Team, TeamMember, User
+from .outages import announce_outage, change_outage_message, end_outage, open_outages
 from .outcome import Outcome, done
 from .overrides import HELD, override, override_warnings, possible_solvers
 from .removal import (appoint_lead, holdings, leave_team, move_services, remove_building, remove_service,
@@ -33,8 +35,9 @@ from .scheduling import active_ticket_count, ensure_policy
 from .timeline import MIN_REASON, clean_reason
 
 TABS = [("users", "Users"), ("teams", "Teams"), ("services", "Services"), ("buildings", "Buildings"),
-        ("tickets", "Tickets"), ("removed", "Removed")]
+        ("tickets", "Tickets"), ("outages", "Outages"), ("removed", "Removed")]
 NEWEST_TICKETS = SETTINGS["administrator_console"]["newest_tickets_shown"]
+ENDED_OUTAGES_SHOWN = SETTINGS["administrator_console"]["ended_outages_shown"]
 UNFINISHED = ("open",) + HELD
 
 
@@ -115,15 +118,21 @@ def console(request: HttpRequest) -> HttpResponse:
         "tickets": Incident.objects.filter(is_deleted=True).select_related("removed_by", "service").order_by("-removed_at"),
     }
     buildings = Building.objects.filter(is_active=True).order_by("name")
+    # The banners that are up now, and the newest of the ones that came down
+    showing_outages = list(open_outages().select_related("created_by"))
+    ended_outages = (Outage.objects.filter(ended_at__isnull=False)
+                     .select_related("service", "created_by", "ended_by").order_by("-ended_at")[:ENDED_OUTAGES_SHOWN])
     # The number shown on each tab
     tab_counts = {"users": len(users), "teams": len(teams), "services": len(services),
                   "buildings": buildings.count(), "tickets": every_ticket.count(),
+                  "outages": len(showing_outages),
                   "removed": sum(removed_of_one_kind.count() for removed_of_one_kind in removed.values())}
     wanted_tab = request.GET.get("tab")
     return render(request, "console/console.html", {
         "tabs": [{"key": key, "label": label, "count": tab_counts[key]} for key, label in TABS],
         "open_tab": wanted_tab if wanted_tab in dict(TABS) else "users",
         "users": users, "teams": teams, "services": services, "buildings": buildings, "tickets": tickets,
+        "showing_outages": showing_outages, "ended_outages": ended_outages,
         "ticket_total": tab_counts["tickets"], "newest_tickets": NEWEST_TICKETS, "removed": removed,
         "removed_total": tab_counts["removed"],
     })
@@ -448,6 +457,48 @@ def ticket_override(request: HttpRequest, pk: int) -> HttpResponse:
         "solvers": [{"person": person, "held": active_ticket_count(person), "selected": str(person.pk) == chosen["solver"]}
                     for person in solvers if person.pk != incident.assigned_to_id],
     })
+
+
+# ── Outages ───────────────────────────────────────────────────────────
+
+
+@admin_only
+def outage_add(request: HttpRequest) -> HttpResponse:
+    """The dialog that announces an outage, which puts a banner on every page."""
+    form = OutageForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        outcome = announce_outage(request.user, form.cleaned_data["message"], form.cleaned_data["service"])
+        if outcome.succeeded:
+            return _finished(request, *outcome.messages)
+        for sentence in outcome.messages:
+            form.add_error(None, sentence)
+    return _form_dialog(request, form, "Announce an outage", "Show the banner")
+
+
+@admin_only
+def outage_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    """The dialog that changes the words of a banner that is showing, whoever opened it."""
+    outage = get_object_or_404(Outage, pk=pk, ended_at__isnull=True)
+    form = OutageMessageForm(request.POST or None, initial={"message": outage.message})
+    if request.method == "POST" and form.is_valid():
+        outcome = change_outage_message(outage, request.user, form.cleaned_data["message"])
+        if outcome.succeeded:
+            return _finished(request, *outcome.messages)
+        for sentence in outcome.messages:
+            form.add_error(None, sentence)
+    return _form_dialog(request, form, "Change the banner message", "Save message")
+
+
+@admin_only
+def outage_end(request: HttpRequest, pk: int) -> HttpResponse:
+    """The dialog that ends an outage and takes its banner down."""
+    outage = get_object_or_404(Outage.objects.select_related("service"), pk=pk, ended_at__isnull=True)
+    consequences = ["The banner leaves every page straight away.", "The outage stays in this tab as history."]
+    if outage.is_automatic:
+        consequences.append("The system opened this one. A banner goes up again only if enough new tickets "
+                            "are filed against the service after now.")
+    title = f"End the outage for {outage.service.name}" if outage.service else "End this announcement"
+    return _confirm_removal(request, title, consequences, lambda: end_outage(outage, request.user), "End outage")
 
 
 # ── Restore ───────────────────────────────────────────────────────────

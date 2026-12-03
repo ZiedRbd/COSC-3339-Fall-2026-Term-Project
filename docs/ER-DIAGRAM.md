@@ -1,6 +1,6 @@
 # ER Diagram
 
-Ten tables. Every line is a foreign key. The same diagram in PlantUML is in [`er-diagram.puml`](er-diagram.puml).
+Eleven tables. Every line is a foreign key. The same diagram in PlantUML is in [`er-diagram.puml`](er-diagram.puml).
 
 ```mermaid
 erDiagram
@@ -27,6 +27,9 @@ erDiagram
     USER o|--o{ SERVICE : "removed by"
     USER o|--o{ INCIDENT : "removed by"
     USER o|--o{ BUILDING : "removed by"
+    SERVICE o|--o{ OUTAGE : "is about"
+    USER o|--o{ OUTAGE : "announced by"
+    USER o|--o{ OUTAGE : "ended by"
     BUILDING o|--o{ INCIDENT : "is where"
     INCIDENT o|--o{ NOTIFICATION : "is about"
 
@@ -157,11 +160,21 @@ erDiagram
         int id PK
         int user_id FK
         int incident_id FK "nullable"
-        string event "assigned, escalated, final_escalation, administration, queued, work_started, resolved, override, handover"
+        string event "assigned, escalated, final_escalation, administration, queued, work_started, resolved, override, handover, auditor_report, outage"
         string message
         datetime created_at
         datetime read_at "nullable, empty while unread"
         datetime emailed_at "nullable, when the email went out"
+    }
+
+    OUTAGE {
+        int id PK
+        int service_id FK "nullable, empty for an announcement about no one service"
+        string message "what the banner shows"
+        datetime started_at
+        int created_by_id FK "nullable, empty when the system opened it"
+        datetime ended_at "nullable, empty while the banner is showing"
+        int ended_by_id FK "nullable, empty when it ended by itself"
     }
 ```
 
@@ -187,6 +200,8 @@ erDiagram
 | User → Escalation Tier (named person) | one-to-many, optional | `ESCALATION_TIER.escalate_to_user_id` |
 | User → Notification | one-to-many | `NOTIFICATION.user_id` |
 | Incident → Notification | one-to-many, optional | `NOTIFICATION.incident_id` |
+| Service → Outage | one-to-many, optional | `OUTAGE.service_id` |
+| User → Outage (announced by, ended by) | one-to-many, optional | `OUTAGE.created_by_id`, `OUTAGE.ended_by_id` |
 | Building → Incident | one-to-many, optional | `INCIDENT.building_id` |
 | User → User, Team, Service, Building, Incident (removed by) | one-to-many, optional | `removed_by_id` on each of the five tables |
 

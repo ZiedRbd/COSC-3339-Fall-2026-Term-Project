@@ -1,5 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser
+from django.utils import timezone
 
 
 # Nothing is ever erased. Removing a user, a team, a service, a building
@@ -314,7 +315,8 @@ class Notification(models.Model):
         ("resolved", "Your ticket was resolved"),
         ("override", "Override on a ticket"),
         ("handover", "Handed over to you"),
-        ("auditor_report", "Audit Report")
+        ("auditor_report", "Audit Report"),
+        ("outage", "Outage banner"),
     ]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
     incident = models.ForeignKey(Incident, on_delete=models.CASCADE, null=True, blank=True)
@@ -330,3 +332,39 @@ class Notification(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_event_display()} for {self.user}"
+
+
+# A problem that many people are reporting at once, or one that an
+# administrator announces. While an outage is open, a banner on every
+# page carries its message, to people who are signed in and to people
+# who are not. The system opens one for a service by itself when enough
+# tickets are filed against that service in a short time, and then
+# created_by is empty. Ending an outage takes the banner down and keeps
+# the row as history: ended_at says when, and ended_by is empty when it
+# ended by itself.
+class Outage(models.Model):
+    # The service it is about. Empty for an announcement about no one service.
+    service = models.ForeignKey(Service, on_delete=models.PROTECT, null=True, blank=True)
+    message = models.CharField(max_length=300)
+    started_at = models.DateTimeField(default=timezone.now)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    ended_at = models.DateTimeField(null=True, blank=True)
+    ended_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["-started_at"]
+        constraints = [
+            # A service has one banner at a time, even when two requests try to open one at the same moment
+            models.UniqueConstraint(fields=["service"], condition=models.Q(ended_at__isnull=True),
+                                    name="one_open_outage_per_service"),
+        ]
+        # Every page asks for the open ones
+        indexes = [models.Index(fields=["ended_at"])]
+
+    def __str__(self) -> str:
+        return f"Outage: {self.service or 'announcement'}"
+
+    @property
+    def is_automatic(self) -> bool:
+        """True when the system opened it, and no administrator did."""
+        return self.created_by_id is None

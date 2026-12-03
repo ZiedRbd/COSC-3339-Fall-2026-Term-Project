@@ -6,6 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import F, Prefetch, Q, QuerySet
 from django.http import Http404, HttpRequest, HttpResponse
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.shortcuts import get_object_or_404, redirect, render
@@ -17,6 +18,7 @@ from .forms import AvatarForm, EscalationTierForm, IncidentForm, LoginForm, Regi
 from .lifecycle import ALLOWED_TRANSITIONS, STATUS_LABELS
 from .models import EscalationTier, Incident, IncidentUpdate, Notification, Service, Shift, Team, TeamMember, User
 from .notifications import notify, audit_report
+from .outages import check_for_outage
 from .scheduling import (MAX_ACTIVE_TICKETS, active_ticket_count, assign_all_waiting, assign_now,
                          assign_on_creation, assign_waiting, ensure_policy, is_lead, on_call_roster,
                          on_call_solvers, reassign,
@@ -180,6 +182,8 @@ def incident_form(request: HttpRequest) -> HttpResponse:
                       f"Ticket created and routed to {team.name}" if team else "Ticket created")
             # Hand the ticket to whoever is on call for that team right now
             assign_on_creation(incident)
+            # Enough tickets against one service in a few minutes puts the outage banner up
+            check_for_outage(service)
             messages.success(request, f"Ticket #{incident.pk} created")
             return redirect("incidents")
     else:
@@ -861,6 +865,9 @@ def notification_open(request: HttpRequest, pk: int) -> HttpResponse:
         notification.save()
     if notification.incident_id and not notification.incident.is_deleted:
         return redirect("incident_detail", pk=notification.incident_id)
+    # A notification about an outage banner has no ticket. An administrator goes to where banners are managed.
+    if notification.event == "outage" and request.user.is_superuser:
+        return redirect(reverse("console") + "?tab=outages")
     return redirect("incidents" if request.user.role == "solver" else "profile")
 
 
