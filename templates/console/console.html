@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}Administrator console{% endblock %}
-{% block extra_js %}<script src="{% static 'js/console.js' %}?v=1" defer></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/console.js' %}?v=3" defer></script>{% endblock %}
 
 {% block content %}
 <div class="page-head">
@@ -20,7 +20,7 @@
 <div class="console-tabs" role="tablist" aria-label="Parts of the system">
   {% for tab in tabs %}
     <button type="button" class="console-tab" role="tab" data-tab="{{ tab.key }}" id="tab-{{ tab.key }}" aria-controls="panel-{{ tab.key }}" aria-selected="{% if tab.key == open_tab %}true{% else %}false{% endif %}">
-      {{ tab.label }}<span class="console-count">{{ tab.count }}</span>
+      {{ tab.label }}{% if tab.count is not None %}<span class="console-count">{{ tab.count }}</span>{% endif %}
     </button>
   {% endfor %}
 </div>
@@ -215,6 +215,10 @@
     </table>
     </div>
   {% endif %}
+</section>
+
+<section class="card wide console-panel" id="panel-analytics" role="tabpanel" aria-labelledby="tab-analytics"{% if open_tab != "analytics" %} hidden{% endif %}>
+  {% include "console/_analytics.html" %}
 </section>
 
 <section class="card wide console-panel" id="panel-removed" role="tabpanel" aria-labelledby="tab-removed"{% if open_tab != "removed" %} hidden{% endif %}>

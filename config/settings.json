@@ -57,6 +57,10 @@
     "ended_outages_shown": 50
   },
 
+  "analytics": {
+    "rows_in_a_top_list": 5
+  },
+
   "notifications": {
     "unread_shown_in_the_bell": 10,
     "minutes_email_is_paused_after_a_failure": 5

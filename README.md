@@ -57,6 +57,7 @@ COSC-3339-Fall-2026-Term-Project/
 │   ├── removal.py              Removing and restoring users, teams, services, buildings and tickets
 │   ├── overrides.py            Forcing a status or a solver on a ticket, with a reason
 │   ├── outages.py              The outage banner: when one goes up by itself, when it comes down, and what an administrator does
+│   ├── analytics.py            The numbers on the Analytics tab, each worked out from the ticket timeline
 │   ├── templatetags/status.py  Shows a status by its label
 │   ├── tests/                  Automated tests, one file per purpose
 │   ├── apps.py                 Application configuration
@@ -128,7 +129,7 @@ COSC-3339-Fall-2026-Term-Project/
 
 Every limit, number and piece of wording that may need to change lives in `config/settings.json`, grouped by
 what it belongs to: tickets, the escalation policy, the on-call schedule, overrides and removals, the auditor,
-accounts, the administrator console, notifications, the outage banner, the email server, the site and the
+accounts, the administrator console, analytics, notifications, the outage banner, the email server, the site and the
 building search. Each
 setting is named after what it is, for example `max_tickets_a_solver_can_hold` or `reason_min_characters`.
 
@@ -246,6 +247,26 @@ Only legal moves are accepted; an illegal move (skipping a step, or going backwa
 **What an administrator does.** The Outages tab of the console lists the banners that are showing and the ones that ended. An administrator announces an outage by hand, for one service or for none, changes the message of any banner, and ends any outage, including the ones the system opened. An outage an administrator announced stays until an administrator ends it. Ending one keeps the row, with who ended it and when: like everything else here, nothing is erased.
 
 The rules are in `ops/outages.py`, and the numbers and the message the system writes are in `config/settings.json`.
+
+## Analytics
+
+The Analytics tab of the administrator console shows how the help desk is doing. Everything on it is worked out from what the system already records: when a ticket was filed, and what its timeline says happened to it. The calculations are in `ops/analytics.py`, one function for each number.
+
+| What it shows | How it is counted |
+|---|---|
+| Mean time to acknowledge | From the moment a ticket is filed until a solver first moves it to In Progress |
+| Mean time to resolve | From the moment a ticket is filed until a solver resolves it. A reopened ticket counts from its last resolution, and only once it is finished |
+| Registered users | Everyone who ever registered, removed users included |
+| Tickets filed, and by severity | Every ticket, the four severities listed most urgent first |
+| Escalations, and by tier | Every escalation entry on a timeline, with the ones that found no tier listed last |
+| Top services | The services with the most tickets filed against them |
+| Top responders | The solvers who resolved the most tickets. A ticket counts once for a solver |
+
+- **This month** is the calendar month on the site's clock, from the first day at midnight until now. It is not the last 30 days. Every number is shown for this month and, beside it, for all time.
+- **Any earlier month can be picked** from a list or with the two arrows, back to the month the first ticket was filed in, and one click goes back to this month or to all time. A chart of tickets filed each day, or each month for all time, sits above the lists.
+- **Removed tickets are not counted.** Removed services and removed solvers stay in the lists, marked as removed, and a removed user is still a registered user, because what they did happened.
+- **An override is not a solver's work.** A ticket that was forced to In Progress or Resolved is left out of both times and out of the top responders, and overrides are counted on their own.
+- **The charts can be hidden** with a checkbox, which leaves each chart as a plain table of names and counts. Each chart keeps one colour, severity runs from red for critical to blue for low, and the colours were checked for readers who do not see red and green apart.
 
 ## Override and Closure
 

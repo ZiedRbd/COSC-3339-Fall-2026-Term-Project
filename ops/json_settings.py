@@ -140,6 +140,9 @@ EXPECTED = {
         "newest_tickets_shown": whole_number(10, 5000),
         "ended_outages_shown": whole_number(5, 5000),
     },
+    "analytics": {
+        "rows_in_a_top_list": whole_number(3, 20),
+    },
     "notifications": {
         "unread_shown_in_the_bell": whole_number(1, 100),
         "minutes_email_is_paused_after_a_failure": whole_number(0, 1440),

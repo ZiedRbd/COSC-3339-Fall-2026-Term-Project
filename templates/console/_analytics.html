@@ -1,0 +1,130 @@
+{# The Analytics tab: one period at a time. Picking another month loads this same page again. #}
+{% with period=analytics.period phrases=analytics.phrases %}
+<div class="analytics">
+  <div class="analytics-head">
+    <div>
+      <h2 class="section-title first">{{ period.name }}</h2>
+      <p class="hint">{{ phrases.span }}</p>
+    </div>
+    <form class="analytics-pick" method="get" action="{% url 'console' %}">
+      <input type="hidden" name="tab" value="analytics">
+      <div class="analytics-months">
+        {% if analytics.older_month %}
+          <a class="analytics-step" href="?tab=analytics&amp;month={{ analytics.older_month.value }}" aria-label="{{ analytics.older_month.name }}, the month before" title="{{ analytics.older_month.name }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </a>
+        {% else %}
+          <span class="analytics-step is-off" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></span>
+        {% endif %}
+        <select name="month" id="analytics-month" class="form-input" aria-label="Month to show">
+          {% for month in analytics.months %}
+            <option value="{{ month.value }}"{% if month.value == period.value %} selected{% endif %}>{{ month.name }}{% if month.is_this_month %}, this month{% endif %}</option>
+          {% endfor %}
+          <option value="all"{% if period.is_all_time %} selected{% endif %}>All time</option>
+        </select>
+        {% if analytics.newer_month %}
+          <a class="analytics-step" href="?tab=analytics&amp;month={{ analytics.newer_month.value }}" aria-label="{{ analytics.newer_month.name }}, the month after" title="{{ analytics.newer_month.name }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          </a>
+        {% else %}
+          <span class="analytics-step is-off" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span>
+        {% endif %}
+        <button type="submit" class="btn-small analytics-go">Show</button>
+      </div>
+      <div class="analytics-quick">
+        <a class="analytics-jump{% if period.is_this_month %} is-on{% endif %}" href="?tab=analytics"{% if period.is_this_month %} aria-current="true"{% endif %}>This month</a>
+        <a class="analytics-jump{% if period.is_all_time %} is-on{% endif %}" href="?tab=analytics&amp;month=all"{% if period.is_all_time %} aria-current="true"{% endif %}>All time</a>
+      </div>
+      <label class="analytics-charts-switch"><input type="checkbox" id="analytics-charts" checked> Show charts</label>
+    </form>
+  </div>
+
+  <dl class="analytics-tiles">
+    {% with time=analytics.response_times.acknowledge %}
+    <div class="analytics-tile tile-acknowledge">
+      <dt>Mean time to acknowledge</dt>
+      <dd class="tile-value">{% for number, unit in time.in_period_in_parts %}<span class="tile-number">{{ number }}</span> <span class="tile-unit">{{ unit }}</span> {% empty %}<span class="tile-nothing">Nothing to measure yet</span>{% endfor %}</dd>
+      <dd class="tile-note">From filing until a solver starts work, over {{ time.tickets_in_period }} ticket{{ time.tickets_in_period|pluralize }}</dd>
+      {% if not period.is_all_time %}<dd class="tile-compare">All time: {{ time.all_time_in_words|lower }}</dd>{% endif %}
+    </div>
+    {% endwith %}
+    {% with time=analytics.response_times.resolve %}
+    <div class="analytics-tile tile-resolve">
+      <dt>Mean time to resolve</dt>
+      <dd class="tile-value">{% for number, unit in time.in_period_in_parts %}<span class="tile-number">{{ number }}</span> <span class="tile-unit">{{ unit }}</span> {% empty %}<span class="tile-nothing">Nothing to measure yet</span>{% endfor %}</dd>
+      <dd class="tile-note">From filing until a solver resolves it, over {{ time.tickets_in_period }} ticket{{ time.tickets_in_period|pluralize }}</dd>
+      {% if not period.is_all_time %}<dd class="tile-compare">All time: {{ time.all_time_in_words|lower }}</dd>{% endif %}
+    </div>
+    {% endwith %}
+    <div class="analytics-tile tile-tickets">
+      <dt>Tickets filed</dt>
+      <dd class="tile-value"><span class="tile-number">{{ analytics.totals.tickets_in_period }}</span></dd>
+      <dd class="tile-note">{% if analytics.totals.removed_tickets %}{{ analytics.totals.removed_tickets }} removed ticket{{ analytics.totals.removed_tickets|pluralize }} {{ analytics.totals.removed_tickets|pluralize:"is,are" }} not counted{% else %}Every ticket is counted{% endif %}</dd>
+      {% if not period.is_all_time %}<dd class="tile-compare">All time: {{ analytics.totals.tickets }}</dd>{% endif %}
+    </div>
+    <div class="analytics-tile tile-escalations">
+      <dt>Escalations</dt>
+      <dd class="tile-value"><span class="tile-number">{{ analytics.escalations.in_period.total }}</span></dd>
+      <dd class="tile-note">Times a ticket moved up because nobody started in time</dd>
+      {% if not period.is_all_time %}<dd class="tile-compare">All time: {{ analytics.escalations.all_time.total }}</dd>{% endif %}
+    </div>
+    <div class="analytics-tile tile-users">
+      <dt>Registered users</dt>
+      <dd class="tile-value"><span class="tile-number">{{ analytics.totals.registered_users }}</span></dd>
+      <dd class="tile-note">Everyone who ever registered, all time</dd>
+      <dd class="tile-compare">{% if analytics.totals.removed_users %}{{ analytics.totals.removed_users }} of them {{ analytics.totals.removed_users|pluralize:"was,were" }} removed and still count{{ analytics.totals.removed_users|pluralize:"s," }}{% else %}Nobody has been removed{% endif %}</dd>
+    </div>
+    <div class="analytics-tile tile-overrides">
+      <dt>Overrides</dt>
+      <dd class="tile-value"><span class="tile-number">{{ analytics.overrides.in_period }}</span></dd>
+      <dd class="tile-note">Left out of both times and the top responders</dd>
+      {% if not period.is_all_time %}<dd class="tile-compare">All time: {{ analytics.overrides.all_time }}</dd>{% endif %}
+    </div>
+  </dl>
+
+  <div class="analytics-blocks">
+    <section class="analytics-block block-time">
+      <h3>Tickets filed each {{ analytics.over_time.by }}</h3>
+      {% if analytics.over_time.total %}
+        <ol class="columns" style="--columns: {{ analytics.over_time.columns|length }}">
+          {% for column in analytics.over_time.columns %}
+            {% if column.is_ahead %}
+              <li class="column is-ahead" aria-hidden="true">
+                <span class="column-count"></span>
+                <span class="column-track"></span>
+                <span class="column-label">{{ column.label }}</span>
+              </li>
+            {% else %}
+              <li class="column{% if column.is_highest %} is-highest{% endif %}" tabindex="0">
+                <span class="column-name">{{ column.name }}</span>
+                <span class="column-count">{{ column.count }}</span>
+                <span class="column-track">{% if column.count %}<span class="column-fill" style="--height: {{ column.height|stringformat:'.1f' }}" aria-hidden="true"></span>{% endif %}</span>
+                <span class="column-label" aria-hidden="true">{{ column.label }}</span>
+                <span class="chart-tip"><strong>{{ column.count }}</strong> ticket{{ column.count|pluralize }}, {{ column.name }}</span>
+              </li>
+            {% endif %}
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p class="muted chart-empty">{{ phrases.no_tickets }}</p>
+      {% endif %}
+    </section>
+    <section class="analytics-block block-severity">
+      <h3>Tickets by severity</h3>
+      {% include "console/_bars.html" with listed=analytics.severity.in_period of_what=phrases.of_tickets empty=phrases.no_tickets %}
+    </section>
+    <section class="analytics-block block-escalations">
+      <h3>Escalations by tier</h3>
+      {% include "console/_bars.html" with listed=analytics.escalations.in_period of_what=phrases.of_escalations empty=phrases.no_escalations %}
+    </section>
+    <section class="analytics-block block-services">
+      <h3>Top services</h3>
+      {% include "console/_bars.html" with listed=analytics.top_services.in_period of_what=phrases.of_tickets empty=phrases.no_tickets %}
+    </section>
+    <section class="analytics-block block-responders">
+      <h3>Top responders</h3>
+      {% include "console/_bars.html" with listed=analytics.top_responders.in_period of_what=phrases.of_resolutions empty=phrases.no_resolutions %}
+    </section>
+  </div>
+</div>
+{% endwith %}
