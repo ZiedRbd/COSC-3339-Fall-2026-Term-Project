@@ -40,7 +40,11 @@
     <p class="empty">No upcoming shifts. Nobody is on call for {{ team.name }}.</p>
   {% endif %}
 
-  <a href="{% url 'calendar' %}" class="back-link">Back to the calendar</a>
+  {% if back_to_console %}
+    <a href="{% url 'console' %}?tab=teams" class="back-link">Back to the console</a>
+  {% else %}
+    <a href="{% url 'calendar' %}" class="back-link">Back to the calendar</a>
+  {% endif %}
 </div>
 
 <div id="shift-form-modal" class="modal-overlay" data-add-url="{% url 'schedule' team.pk %}"{% if not open_form %} hidden{% endif %}>

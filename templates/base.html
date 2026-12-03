@@ -68,7 +68,7 @@
                 </a>
             {% endif %}
             {% if user.is_superuser %}
-                <a href="{% url 'console' %}" class="nav-btn" title="Console"{% if here == 'console' %} aria-current="page"{% endif %}>
+                <a href="{% url 'console' %}" class="nav-btn" title="Console"{% if here == 'console' %} aria-current="page"{% elif user.role != "solver" %}{% if here == 'schedule' or here == 'shift_edit' or here == 'team_policy' %} aria-current="page"{% endif %}{% endif %}>
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M4 6h16"/>
                         <path d="M4 12h16"/>

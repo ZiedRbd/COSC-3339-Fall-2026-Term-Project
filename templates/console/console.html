@@ -71,6 +71,8 @@
           <td class="row-actions">
             <button type="button" class="btn-small" data-dialog="{% url 'console_team_edit' row.team.pk %}">Edit</button>
             <button type="button" class="btn-small" data-dialog="{% url 'console_team_members' row.team.pk %}">Members and lead</button>
+            <a href="{% url 'schedule' row.team.pk %}" class="btn-small">Schedule</a>
+            <a href="{% url 'team_policy' row.team.pk %}" class="btn-small">Escalation policy</a>
             <button type="button" class="btn-small danger" data-dialog="{% url 'console_team_remove' row.team.pk %}">Remove</button>
           </td>
         </tr>
