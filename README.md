@@ -276,7 +276,7 @@ The rules are in `ops/outages.py`, and the numbers and the message the system wr
 
 **When the AI is not there.** A server with no key shows the form as it always was. When the AI is slow, busy or cannot be reached, the reporter reads one sentence saying so, fills in the form themselves, and the photo is still attached to the ticket.
 
-**Testing.** `ops/tests/test_snap.py` replaces `ask_claude` with fixed answers, so the tests need no key and no network: they prove what our code does with any answer. `python manage.py snap_accuracy` sends the labelled photos in `evaluation/snap_photos/` to the real API and prints how many came back with the right service; each photo there has a row in `labels.json` saying what the right answer is, and `CREDITS.md` names where it came from.
+**Testing.** `ops/tests/test_snap.py` replaces `ask_claude` with fixed answers, so the tests need no key and no network: they prove what our code does with any answer. `python manage.py snap_accuracy` sends the labelled photos in `evaluation/snap_photos/` to the real API and prints how many came back with the right service; each photo there has a row in `labels.json` saying what the right answer is, and `CREDITS.md` names where it came from. The run of December 3, 2026 with `claude-opus-5-5` over the 26 photos: the right service on 21 of 22 photos of a problem, a severity a person would accept on 16 of 19, all 3 hazards rated Critical, and all 4 photos of no problem refused. The one wrong service was a ceiling tube that is failing but still lit, which the AI took for a working light.
 
 **Setting it up.** The key goes in `.env` as `ANTHROPIC_API_KEY`. The model and the limits are in the `snap_and_report` section of `config/settings.json`.
 
