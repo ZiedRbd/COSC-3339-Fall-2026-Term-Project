@@ -66,7 +66,7 @@ A student or a member of staff took the photo to report something that is broken
 How to fill in each field:
 - shows_a_campus_problem: the reporter sent this photo because something is wrong, so look for the fault before you decide. It is often small: a light that is off or dim while others are on, a cover that is missing, a message on a screen, a stain, a sign saying out of order. Answer true when you find one, or when the words describe one. Answer false only when the photo is plainly not about a fault on campus: a selfie, food, a pet, a landscape, an unrelated screenshot, or a tidy place with nothing wrong and no words about a problem.
 - title: name the problem plainly in under 80 characters, for example "Water dripping from the ceiling".
-- description: two or three factual sentences about what is visible and what the reporter said. No guesses about the cause and no advice.
+- description: two or three factual sentences about what is visible, and what the reporter said when they typed something. When they typed nothing, do not mention it. No guesses about the cause and no advice.
 - service: the one service from the list you are given whose team should fix this. That list is the only choice you have.
 - severity: low for a cosmetic or minor fault, medium for something that should be fixed soon, high for something that stops people from using a room or a service, critical for a danger to people or to the building.
 - hazard: name one only when the photo shows it or the reporter says so. Otherwise answer none.
