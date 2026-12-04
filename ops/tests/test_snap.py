@@ -216,6 +216,10 @@ class TheFormTheAiFillsInTests(SimpleTestCase):
                      "Never describe or identify a person", "That list is the only choice you have"):
             self.assertIn(rule, SYSTEM_PROMPT)
 
+    def test_the_instructions_say_to_read_the_reporters_words_with_the_photo(self):
+        self.assertIn("Read those words first", SYSTEM_PROMPT)
+        self.assertIn("from the photo and the words together", SYSTEM_PROMPT)
+
 
 class TheCallToClaudeTests(SnapCase):
     """
@@ -230,7 +234,7 @@ class TheCallToClaudeTests(SnapCase):
         client = mock.patch("ops.snap.anthropic.Anthropic")
         self.client_class = client.start()
         self.addCleanup(client.stop)
-        self.create = self.client_class.return_value.beta.messages.create
+        self.create = self.client_class.return_value.messages.create
         self.create.return_value = self.answered(json.dumps(the_ai_says()))
 
     def answered(self, text, stop_reason="end_turn"):
@@ -264,10 +268,9 @@ class TheCallToClaudeTests(SnapCase):
         self.assertIn("- Pipes: Sinks, toilets and leaks\n- Wires\n", words)
         self.assertTrue(words.endswith("What the reporter typed with the photo: nothing"))
 
-    def test_a_declined_photo_is_tried_on_another_model_by_the_api(self):
+    def test_the_request_holds_these_five_things_and_nothing_else(self):
         ask_claude(b"photo", "", [self.service])
-        sent = self.create.call_args.kwargs
-        self.assertEqual((sent["betas"], sent["fallbacks"]), (["server-side-fallback-2026-07-01"], "default"))
+        self.assertEqual(sorted(self.create.call_args.kwargs), ["max_tokens", "messages", "model", "output_config", "system"])
 
     def test_an_answer_that_did_not_finish_normally_is_not_used(self):
         for stop_reason in ("refusal", "max_tokens", "pause_turn"):
@@ -314,9 +317,17 @@ class ReadingAPhotoTests(SnapCase):
     def test_a_photo_that_shows_no_campus_problem_fills_in_nothing(self):
         self.ask_claude.return_value = the_ai_says(shows_a_campus_problem=False)
         reading, problem = self.read()
-        self.assertEqual(problem, "This photo does not look like a problem on campus. "
+        self.assertEqual(problem, "This photo does not look like a problem on campus, so it was not attached. "
                                   "Try another photo, or fill in the form yourself.")
         self.assertEqual((reading.suggested_service, reading.suggested_title, reading.what_the_photo_shows), (None, "", ""))
+        self.assertIs(PhotoReading.objects.get().shows_a_campus_problem, False)
+
+    def test_a_photo_that_was_read_or_could_not_be_read_counts_as_showing_a_problem(self):
+        self.read()
+        self.ask_claude.side_effect = an_api_error(500)
+        with self.assertLogs("ops.snap", level="WARNING"):
+            self.read()
+        self.assertEqual(list(PhotoReading.objects.values_list("shows_a_campus_problem", flat=True)), [True, True])
 
     def test_a_hazard_is_saved_with_the_severity_our_rule_gave(self):
         self.ask_claude.return_value = the_ai_says(hazard="water_near_electricity", severity="medium")
@@ -393,6 +404,10 @@ class ThePageTests(SnapCase):
         html = self.client.get(FORM).content.decode()
         self.assertIn('id="snap" data-url="/incidents/snap/"', html)
         self.assertIn("Snap and Report", html)
+        self.assertIn("so your ticket reaches the right team the first time", html)
+        for step in ("Add a few words, optional", "Add a photo", "Check the form, then submit",
+                     "Read again with these words"):
+            self.assertIn(step, html)
         self.assertIn('accept="image/jpeg,image/png,image/webp"', html)
         self.assertIn('name="photo_reading" id="snap-reading" value=""', html)
         self.assertIn("js/snap.js", html)
@@ -416,11 +431,36 @@ class ThePageTests(SnapCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {
             "filled": True, "reading": reading.pk,
-            "message": "The form was filled in from your photo. Check it, add the building and the room, then submit.",
+            "message": "The form was filled in from your photo and your words. Check it, add the building and "
+                       "the room, then submit.",
             "title": "Water dripping from the ceiling",
             "description": "A ceiling tile is stained and water is dripping from it onto the floor.",
-            "service": self.service.pk, "severity": "high",
+            "service": self.service.pk, "severity": "high", "service_name": "Pipes", "team": "Plumbing",
         })
+
+    def test_with_no_words_the_message_names_the_photo_alone(self):
+        self.assertEqual(self.snap().json()["message"],
+                         "The form was filled in from your photo. Check it, add the building and the room, then submit.")
+
+    def test_the_words_the_reporter_typed_reach_the_ai_and_are_kept(self):
+        self.snap(note="  the Wi-Fi keeps dropping in this room  ")
+        self.assertEqual(self.ask_claude.call_args.args[1], "the Wi-Fi keeps dropping in this room")
+        self.assertEqual(PhotoReading.objects.get().note, "the Wi-Fi keeps dropping in this room")
+
+    def test_a_service_with_no_team_fills_in_the_form_and_names_no_team(self):
+        self.service.owning_team = None
+        self.service.save()
+        answer = self.snap().json()
+        self.assertEqual((answer["service_name"], answer["team"]), ("Pipes", ""))
+
+    def test_a_photo_of_no_problem_comes_back_with_no_number_so_it_cannot_go_on_a_ticket(self):
+        self.ask_claude.return_value = the_ai_says(shows_a_campus_problem=False)
+        answer = self.snap().json()
+        self.assertEqual(answer, {
+            "filled": False, "reading": None,
+            "message": "This photo does not look like a problem on campus, so it was not attached. "
+                       "Try another photo, or fill in the form yourself."})
+        self.assertEqual(PhotoReading.objects.count(), 1)
 
     def test_reading_a_photo_files_nothing(self):
         self.snap()
@@ -549,6 +589,18 @@ class FilingWithAPhotoTests(SnapCase):
         self.assertEqual(Incident.objects.get().photo.name, "")
         self.assertEqual(self.created_entry(), "Ticket created and routed to Plumbing")
 
+    def test_a_photo_of_no_problem_is_never_put_on_a_ticket_even_when_its_number_is_sent(self):
+        # What happened once: an outlet photo filled the form, then a photo of pasta was picked, and the
+        # ticket went out with the pasta on it.
+        outlet = self.reading()
+        self.ask_claude.return_value = the_ai_says(shows_a_campus_problem=False)
+        self.snap()
+        pasta = PhotoReading.objects.exclude(pk=outlet).get()
+        self.file_ticket(pasta.pk)
+        pasta.refresh_from_db()
+        self.assertEqual((Incident.objects.get().photo.name, pasta.incident), ("", None))
+        self.assertEqual(self.created_entry(), "Ticket created and routed to Plumbing")
+
     def test_a_number_typed_into_the_form_cannot_reach_somebody_elses_photo(self):
         other_reporter = self.person("r2@x.com", "Ray", "Two", "reporter")
         theirs, _ = read_photo(other_reporter, a_photo(), "")
@@ -647,9 +699,11 @@ class AnalyticsTests(SnapCase):
         self.assertEqual(snap_and_report(this_month()),
                          {"with_a_photo": 3, "with_a_suggestion": 3, "service_kept": 2, "percent_kept": 67})
 
-    def test_a_photo_the_ai_gave_no_service_for_is_a_photo_but_not_a_suggestion(self):
+    def test_a_photo_the_ai_could_not_read_is_a_photo_but_not_a_suggestion(self):
         self.filed()
-        self.filed(shows_a_campus_problem=False)
+        self.ask_claude.side_effect = an_api_error(500)
+        with self.assertLogs("ops.snap", level="WARNING"):
+            self.file_ticket(self.snap().json()["reading"])
         self.assertEqual(snap_and_report(this_month()),
                          {"with_a_photo": 2, "with_a_suggestion": 1, "service_kept": 1, "percent_kept": 100})
 

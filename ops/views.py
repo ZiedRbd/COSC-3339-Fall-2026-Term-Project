@@ -218,11 +218,18 @@ def snap_photo(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"filled": False, "message": first_problem}, status=400)
     reading, problem = read_photo(request.user, form.cleaned_data["photo"], form.cleaned_data["note"])
     if problem:
-        return JsonResponse({"filled": False, "message": problem, "reading": reading.pk if reading else None})
+        # A photo that could not be read still goes on the ticket. A photo of no problem does not.
+        goes_on_the_ticket = reading is not None and reading.shows_a_campus_problem
+        return JsonResponse({"filled": False, "message": problem,
+                             "reading": reading.pk if goes_on_the_ticket else None})
+    service = reading.suggested_service
     return JsonResponse({
         "filled": True, "message": what_was_filled_in(reading), "reading": reading.pk,
         "title": reading.suggested_title, "description": reading.suggested_description,
         "service": reading.suggested_service_id, "severity": reading.suggested_severity,
+        # For the short summary under the photo: the service by name and the team the ticket will go to
+        "service_name": service.name if service else "",
+        "team": service.owning_team.name if service and service.owning_team else "",
     })
 
 
