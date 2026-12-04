@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Incident form{% endblock %}
 {% block extra_js %}
-  {% if not incident and snap_is_set_up %}<script src="{% static 'js/snap.js' %}?v=1" defer></script>{% endif %}
+  {% if not incident and snap_is_set_up %}<script src="{% static 'js/snap.js' %}?v=2" defer></script>{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -14,19 +14,50 @@
     {% endif %}
     {% if not incident and snap_is_set_up %}
       <section class="snap" id="snap" data-url="{% url 'snap_photo' %}" data-longest-side="{{ site_settings.snap_and_report.photo_longest_side_in_pixels }}" aria-labelledby="snap-title">
-        <div class="snap-ask">
+        <div class="snap-head">
           <h2 class="snap-title" id="snap-title">Snap and Report</h2>
-          <p class="snap-lead">Send a photo of the problem and the form fills itself in, with the right service picked for you.</p>
-          <label for="snap-note" class="form-label">A few words to go with the photo, optional</label>
-          <input type="text" id="snap-note" class="form-input" maxlength="{{ site_settings.snap_and_report.note_max_characters }}" placeholder="For example: this started an hour ago">
-          <button type="button" id="snap-button" class="btn-gold">Take or choose a photo</button>
+          <p class="snap-lead">Not sure which service to pick? Send a photo. It fills in this form and picks the service, so your ticket reaches the right team the first time.</p>
+        </div>
+        <ol class="snap-steps">
+          <li>
+            <label for="snap-note" class="snap-step-name">Add a few words, optional</label>
+            <input type="text" id="snap-note" class="form-input" maxlength="{{ site_settings.snap_and_report.note_max_characters }}" placeholder="For example: the Wi-Fi keeps dropping in this room">
+            <p class="snap-step-hint">They are read together with the photo.</p>
+          </li>
+          <li>
+            <span class="snap-step-name">Add a photo</span>
+            <p class="snap-step-hint">It is read as soon as you pick it.</p>
+          </li>
+          <li>
+            <span class="snap-step-name">Check the form, then submit</span>
+            <p class="snap-step-hint">Nothing is filed until you press Submit ticket.</p>
+          </li>
+        </ol>
+        <div class="snap-side">
+          <button type="button" class="snap-finder" id="snap-button">
+            <img id="snap-image" alt="" hidden>
+            <span class="snap-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="snap-scan" aria-hidden="true"></span>
+            <span class="snap-finder-ask">
+              <svg class="snap-camera" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/>
+                <circle cx="12" cy="13" r="3.5"/>
+              </svg>
+              <span id="snap-ask-words">Take or choose a photo</span>
+            </span>
+          </button>
+          <button type="button" class="btn-small snap-again" id="snap-again" hidden>Read again with these words</button>
           <input type="file" id="snap-file" accept="image/jpeg,image/png,image/webp" hidden>
         </div>
-        <figure class="snap-preview" id="snap-preview" hidden>
-          <img id="snap-image" alt="The photo you chose">
-          <span class="snap-scan" aria-hidden="true"></span>
-        </figure>
-        <p class="snap-status" id="snap-status" role="status" aria-live="polite"></p>
+        <div class="snap-outcome">
+          <p class="snap-status" id="snap-status" role="status" aria-live="polite"></p>
+          <dl class="snap-result" id="snap-result" hidden>
+            <div><dt>Service</dt><dd id="snap-result-service"></dd></div>
+            <div id="snap-result-team-row"><dt>Goes to</dt><dd id="snap-result-team"></dd></div>
+            <div><dt>Severity</dt><dd><span class="badge" id="snap-result-severity"></span></dd></div>
+            <div id="snap-result-words-row"><dt>Your words</dt><dd id="snap-result-words"></dd></div>
+          </dl>
+        </div>
       </section>
     {% endif %}
     <form method="POST" class="stacked" id="ticket-form">
