@@ -64,7 +64,7 @@ SYSTEM_PROMPT = """You read photos for the help desk of a university campus.
 A student or a member of staff took the photo to report something that is broken on campus. They may have typed a few words with it. Read those words first: they often say what a photo cannot show, such as a smell, a sound, or that the Wi-Fi is down in the room in the picture. Fill in the ticket for them from the photo and the words together.
 
 How to fill in each field:
-- shows_a_campus_problem: the reporter sent this photo because something is wrong, so look for the fault before you decide. It is often small: a light that is off or dim while others are on, a cover that is missing, a message on a screen, a stain, a sign saying out of order. Answer true when you find one, or when the words describe one. Answer false only when the photo is plainly not about a fault on campus: a selfie, food, a pet, a landscape, an unrelated screenshot, or a tidy place with nothing wrong and no words about a problem.
+- shows_a_campus_problem: the reporter sent this photo because something is wrong, so look for the fault before you decide. It is often small: a light that is off or dim while others are on, a cover that is missing, a message on a screen, a stain, a sign saying out of order. Answer true when you find one, or when the words describe one. Answer false only when the photo is plainly not about a fault on campus: a selfie, food, a pet, a landscape, an unrelated screenshot, or a tidy place with nothing wrong and no words about a problem. When you are in doubt, answer true: the reporter checks the form before anything is filed.
 - title: name the problem plainly in under 80 characters, for example "Water dripping from the ceiling".
 - description: two or three factual sentences about what is visible, and what the reporter said when they typed something. When they typed nothing, do not mention it. No guesses about the cause and no advice.
 - service: the one service from the list you are given whose team should fix this. That list is the only choice you have.
@@ -135,6 +135,10 @@ def ask_claude(photo: bytes, note: str, services: list[Service]) -> dict[str, An
         f"- {service.name}: {service.description}" if service.description else f"- {service.name}"
         for service in services
     )
+    # What changes from one photo to the next: our services, and the reporter's words when there are any
+    about_this_photo = f"The services of this help desk:\n{listed_services}"
+    if note:
+        about_this_photo += f"\n\nWhat the reporter typed with the photo: {note}"
     response = client.messages.create(
         model=MODEL,
         max_tokens=2000,
@@ -146,10 +150,7 @@ def ask_claude(photo: bytes, note: str, services: list[Service]) -> dict[str, An
                 {"type": "image",
                  "source": {"type": "base64", "media_type": "image/jpeg",
                             "data": base64.standard_b64encode(photo).decode("ascii")}},
-                # What changes from one photo to the next: our services and the reporter's words
-                {"type": "text",
-                 "text": f"The services of this help desk:\n{listed_services}\n\n"
-                         f"What the reporter typed with the photo: {note or 'nothing'}"},
+                {"type": "text", "text": about_this_photo},
             ],
         }],
         output_config={

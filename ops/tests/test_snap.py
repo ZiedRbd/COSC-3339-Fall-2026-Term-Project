@@ -261,12 +261,11 @@ class TheCallToClaudeTests(SnapCase):
         self.assertEqual(wanted["effort"], "low")
         self.assertEqual(wanted["format"], {"type": "json_schema", "schema": answer_form(["Pipes", "Wires"])})
 
-    def test_a_service_is_listed_with_its_description_and_no_words_reads_as_nothing(self):
+    def test_a_service_is_listed_with_its_description_and_no_words_are_not_mentioned(self):
         self.service.description = "Sinks, toilets and leaks"
         ask_claude(b"photo", "", [self.service, self.wires])
         words = self.create.call_args.kwargs["messages"][0]["content"][1]["text"]
-        self.assertIn("- Pipes: Sinks, toilets and leaks\n- Wires\n", words)
-        self.assertTrue(words.endswith("What the reporter typed with the photo: nothing"))
+        self.assertEqual(words, "The services of this help desk:\n- Pipes: Sinks, toilets and leaks\n- Wires")
 
     def test_the_request_holds_these_five_things_and_nothing_else(self):
         ask_claude(b"photo", "", [self.service])
