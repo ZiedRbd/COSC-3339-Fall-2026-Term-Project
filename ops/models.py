@@ -376,7 +376,8 @@ class Outage(models.Model):
 # is empty means there was no suggestion: the AI could not be reached,
 # or it said the photo shows no problem. incident is filled in when the
 # reporter files the ticket the photo belongs to, and stays empty for a
-# photo that was read and never filed.
+# photo that was read and never filed. A photo that shows no problem on
+# campus is kept here and never put on a ticket.
 class PhotoReading(models.Model):
     HAZARD_CHOICES = [
         ("none", "No hazard"),
@@ -391,6 +392,8 @@ class PhotoReading(models.Model):
     # The few words the reporter typed with the photo, if any
     note = models.CharField(max_length=500, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # False when the AI said the photo shows no problem on campus. Such a photo is never put on a ticket.
+    shows_a_campus_problem = models.BooleanField(default=True)
     suggested_title = models.CharField(max_length=200, blank=True)
     suggested_description = models.TextField(blank=True)
     suggested_service = models.ForeignKey(Service, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
