@@ -176,6 +176,7 @@ erDiagram
         string photo "path of the file under MEDIA_ROOT"
         string note "the words the reporter typed with the photo"
         datetime created_at
+        boolean shows_a_campus_problem "false when the AI said the photo shows no problem; never put on a ticket"
         string suggested_title
         string suggested_description
         int suggested_service_id FK "nullable, empty when the AI suggested none"

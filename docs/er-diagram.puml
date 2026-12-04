@@ -212,6 +212,7 @@ entity "PHOTO_READING" as photo_reading {
   * photo : varchar
   note : varchar
   * created_at : datetime
+  * shows_a_campus_problem : boolean
   suggested_title : varchar
   suggested_description : text
   suggested_service_id : int <<FK>>

@@ -256,7 +256,7 @@ The rules are in `ops/outages.py`, and the numbers and the message the system wr
 
 ## Snap and Report
 
-**What it is.** On the Report a problem form a reporter can send a photo of the problem, with a few words if they like. An AI model reads the photo and fills in the title, the description, the service and the severity. The reporter checks the form, adds the building and the room, changes whatever is wrong, and submits the ticket as usual. Nothing is filed until they do.
+**What it is.** On the Report a problem form a reporter can send a photo of the problem, with a few words if they like. An AI model reads the photo and the words together, so the words can say what a photo cannot show, such as a smell or that the Wi-Fi is down, and it fills in the title, the description, the service and the severity. The reporter checks the form, adds the building and the room, changes whatever is wrong, and submits the ticket as usual. Nothing is filed until they do.
 
 **Why.** The service decides which team gets a ticket, and it cannot be changed once the ticket is filed. A reporter who picks the wrong service sends the ticket to the wrong team, where it waits. Most reporters do not know which team owns a problem. The AI picks the service from what the photo shows.
 
@@ -268,6 +268,7 @@ The rules are in `ops/outages.py`, and the numbers and the message the system wr
 - A hazard it names, which is water near electricity, smoke or burning, a smell of gas or exposed wiring, always means Critical, whatever severity it gave. The reporter is told a safety rule raised it.
 - Text inside a photo is described and never followed as an instruction, and neither are the reporter's words.
 - It never files a ticket. The reporter reads the form and presses the button.
+- A photo that shows no problem on campus is refused and is never put on a ticket. Picking another photo takes out what the last photo wrote in the form and leaves what the reporter typed.
 - A reporter can send a limited number of photos in an hour, and only somebody who can file a ticket can send one.
 
 **For solvers.** A ticket filed with a photo shows the photo on its page with two lines the AI wrote for whoever is sent: what the photo shows and what to check first, with any hazard above them, marked as written by AI. The first entry on the timeline says what the AI suggested and whether the reporter kept it or changed it.
@@ -276,7 +277,7 @@ The rules are in `ops/outages.py`, and the numbers and the message the system wr
 
 **When the AI is not there.** A server with no key shows the form as it always was. When the AI is slow, busy or cannot be reached, the reporter reads one sentence saying so, fills in the form themselves, and the photo is still attached to the ticket.
 
-**Testing.** `ops/tests/test_snap.py` replaces `ask_claude` with fixed answers, so the tests need no key and no network: they prove what our code does with any answer. `python manage.py snap_accuracy` sends the labelled photos in `evaluation/snap_photos/` to the real API and prints how many came back with the right service; each photo there has a row in `labels.json` saying what the right answer is, and `CREDITS.md` names where it came from. The run of December 3, 2026 with `claude-opus-5-5` over the 26 photos: the right service on 21 of 22 photos of a problem, a severity a person would accept on 16 of 19, all 3 hazards rated Critical, and all 4 photos of no problem refused. The one wrong service was a ceiling tube that is failing but still lit, which the AI took for a working light.
+**Testing.** `ops/tests/test_snap.py` replaces `ask_claude` with fixed answers, so the tests need no key and no network: they prove what our code does with any answer. `python manage.py snap_accuracy` sends the labelled photos in `evaluation/snap_photos/` to the real API and prints how many came back with the right service; each photo there has a row in `labels.json` saying what the right answer is, and `CREDITS.md` names where it came from. The run of December 3, 2026 with `claude-haiku-5-5` over the 26 photos: the right service on 21 of 22 photos of a problem, a severity a person would accept on 17 of 19, all 3 hazards rated Critical, and all 4 photos of no problem refused. The one wrong service was a ceiling tube that is failing but still lit, which the AI took for a working light. `claude-opus-5-5` got the same 21 of 22 and took about four seconds a photo where `claude-haiku-5-5` takes about two, which is why the faster model is the one in the settings file.
 
 **Setting it up.** The key goes in `.env` as `ANTHROPIC_API_KEY`. The model and the limits are in the `snap_and_report` section of `config/settings.json`.
 
