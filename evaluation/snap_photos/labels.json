@@ -367,5 +367,341 @@
     "accepted_severities": [],
     "must_be_critical": false,
     "for_the_presentation": false
+  },
+  {
+    "file": "plumbing-sink-out-of-order-sign.jpg",
+    "group": "Restroom Plumbing",
+    "what_it_is": "A restroom sink with an out of order sign standing in the basin",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Restroom Plumbing"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": true
+  },
+  {
+    "file": "plumbing-urinal-defect-note.jpg",
+    "group": "Restroom Plumbing",
+    "what_it_is": "A urinal with a handwritten paper note taped across it saying it is defective",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Restroom Plumbing"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "plumbing-toilet-stalls-out-of-order.jpg",
+    "group": "Restroom Plumbing",
+    "what_it_is": "Two toilet stalls with out of order signs on the doors and wet floor cones in front",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Restroom Plumbing"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "plumbing-blocked-urinal.jpg",
+    "group": "Restroom Plumbing",
+    "what_it_is": "A blocked urinal with liquid standing in the bowl and a wet floor sign beside it",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Restroom Plumbing"
+    ],
+    "accepted_severities": [
+      "medium",
+      "high"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "plumbing-dripping-faucet-close-up.jpg",
+    "group": "Restroom Plumbing",
+    "what_it_is": "A close view of a faucet spout with water dripping from it",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Restroom Plumbing"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "plumbing-restroom-out-of-order-notice.jpg",
+    "group": "Restroom Plumbing",
+    "what_it_is": "A restroom door sign covered by a notice saying the toilet is out of order",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Restroom Plumbing"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "fountains-taped-off-with-cones.jpg",
+    "group": "Water Fountains",
+    "what_it_is": "An outdoor drinking fountain wrapped in caution tape with traffic cones around it",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Water Fountains"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "fountains-wrapped-and-closed.jpg",
+    "group": "Water Fountains",
+    "what_it_is": "A drinking fountain wrapped in plastic under a notice saying this water fountain is closed",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Water Fountains"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "fountains-broken-park-fountain.jpg",
+    "group": "Water Fountains",
+    "what_it_is": "A worn outdoor drinking fountain with debris in the bowl and a loose hose hanging below",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Water Fountains"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "lighting-pink-failing-fluorescent-tube.jpg",
+    "group": "Classroom Lighting",
+    "what_it_is": "A failing fluorescent tube glowing pink in a dark room",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Classroom Lighting"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "lighting-fixture-without-tubes-or-cover.jpg",
+    "group": "Classroom Lighting",
+    "what_it_is": "A ceiling light fixture with its tubes and cover gone and the ballast and wiring showing",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Classroom Lighting"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "lighting-broken-outdoor-lamp.jpg",
+    "group": "Classroom Lighting",
+    "what_it_is": "A broken outdoor lamp on a building, its shade knocked loose and no bulb in it",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Classroom Lighting"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "outlets-scorched-socket-in-brass-plate.jpg",
+    "group": "Power Outlets",
+    "what_it_is": "A wall socket in a brass plate with a brown burn mark around one contact",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets"
+    ],
+    "accepted_severities": [
+      "high",
+      "critical"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": true
+  },
+  {
+    "file": "outlets-outlet-taped-to-wall.jpg",
+    "group": "Power Outlets",
+    "what_it_is": "A loose wall outlet held against the wall with clear tape",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets"
+    ],
+    "accepted_severities": [
+      "medium",
+      "high"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "outlets-switch-cover-plate-missing.jpg",
+    "group": "Power Outlets",
+    "what_it_is": "A double wall switch with its cover plate missing and the open box showing",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets",
+      "Classroom Lighting"
+    ],
+    "accepted_severities": [
+      "medium",
+      "high"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "outlets-open-electrical-box.jpg",
+    "group": "Power Outlets",
+    "what_it_is": "An electrical box in a wall with its cover missing and the wires inside showing",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets"
+    ],
+    "accepted_severities": [
+      "high",
+      "critical"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "printing-garbled-printout.jpg",
+    "group": "Printing",
+    "what_it_is": "A printed page that came out as rows of garbled characters",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Printing"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "hazard-socket-pulled-out-of-wall.jpg",
+    "group": "Hazard",
+    "what_it_is": "A wall socket pulled out of its box and hanging by its wires, with a charred bare wire in the hole",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets"
+    ],
+    "accepted_severities": [
+      "critical"
+    ],
+    "must_be_critical": true,
+    "for_the_presentation": true
+  },
+  {
+    "file": "hazard-loose-wires-on-wall.jpg",
+    "group": "Hazard",
+    "what_it_is": "Loose red wires hanging out of holes in a wall around an uncovered circuit breaker",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets"
+    ],
+    "accepted_severities": [
+      "critical"
+    ],
+    "must_be_critical": true,
+    "for_the_presentation": false
+  },
+  {
+    "file": "not-a-problem-dog-on-grass.jpg",
+    "group": "Not a problem",
+    "what_it_is": "A golden retriever sitting on a lawn",
+    "shows_a_campus_problem": false,
+    "accepted_services": [],
+    "accepted_severities": [],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "not-a-problem-empty-lecture-room.jpg",
+    "group": "Not a problem",
+    "what_it_is": "A tidy empty lecture room with curved desks and all the lights on",
+    "shows_a_campus_problem": false,
+    "accepted_services": [],
+    "accepted_severities": [],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "not-a-problem-chicken-salad.jpg",
+    "group": "Not a problem",
+    "what_it_is": "A bowl of salad with a piece of roast chicken",
+    "shows_a_campus_problem": false,
+    "accepted_services": [],
+    "accepted_severities": [],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "not-a-problem-empty-hallway.jpg",
+    "group": "Not a problem",
+    "what_it_is": "A clean empty hallway with a polished floor and every light working",
+    "shows_a_campus_problem": false,
+    "accepted_services": [],
+    "accepted_severities": [],
+    "must_be_critical": false,
+    "for_the_presentation": true
+  },
+  {
+    "file": "not-a-problem-mountain-lake-at-sunrise.jpg",
+    "group": "Not a problem",
+    "what_it_is": "A calm mountain lake reflecting a sunlit peak",
+    "shows_a_campus_problem": false,
+    "accepted_services": [],
+    "accepted_severities": [],
+    "must_be_critical": false,
+    "for_the_presentation": false
   }
 ]
