@@ -425,3 +425,17 @@ a.analytics-step:focus-visible,
     .analytics-tile, .chart-tip { transition: none; }
     .analytics-tile:hover { transform: none; }
 }
+
+/* The Schedules and Policies tabs: a row of teams to pick from, and the team's own editor in a frame under it */
+.console-teams { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.console-team {
+    padding: 7px 16px;
+    border: 1px solid var(--navy);
+    border-radius: 999px;
+    color: var(--navy);
+    font-weight: 600;
+    text-decoration: none;
+}
+.console-team:hover { background: var(--blue-tint); }
+.console-team.is-on { background: var(--navy); color: #ffffff; }
+.console-frame { display: block; width: 100%; height: 78vh; border: 1px solid var(--rule); border-radius: 10px; background: var(--sheet); }

@@ -71,8 +71,8 @@
           <td class="row-actions">
             <button type="button" class="btn-small" data-dialog="{% url 'console_team_edit' row.team.pk %}">Edit</button>
             <button type="button" class="btn-small" data-dialog="{% url 'console_team_members' row.team.pk %}">Members and lead</button>
-            <a href="{% url 'schedule' row.team.pk %}" class="btn-small">Schedule</a>
-            <a href="{% url 'team_policy' row.team.pk %}" class="btn-small">Escalation policy</a>
+            <a href="?tab=schedules&amp;team={{ row.team.pk }}" class="btn-small">Schedule</a>
+            <a href="?tab=policies&amp;team={{ row.team.pk }}" class="btn-small">Escalation policy</a>
             <button type="button" class="btn-small danger" data-dialog="{% url 'console_team_remove' row.team.pk %}">Remove</button>
           </td>
         </tr>
@@ -82,6 +82,14 @@
     </tbody>
   </table>
   </div>
+</section>
+
+<section class="card wide console-panel" id="panel-schedules" role="tabpanel" aria-labelledby="tab-schedules"{% if open_tab != "schedules" %} hidden{% endif %}>
+  {% include "console/_team_frame.html" with tab="schedules" address="schedule" what="On-call schedule" %}
+</section>
+
+<section class="card wide console-panel" id="panel-policies" role="tabpanel" aria-labelledby="tab-policies"{% if open_tab != "policies" %} hidden{% endif %}>
+  {% include "console/_team_frame.html" with tab="policies" address="team_policy" what="Escalation policy" %}
 </section>
 
 <section class="card wide console-panel" id="panel-services" role="tabpanel" aria-labelledby="tab-services"{% if open_tab != "services" %} hidden{% endif %}>

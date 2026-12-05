@@ -35,8 +35,9 @@ from .removal import (appoint_lead, holdings, leave_team, move_services, remove_
 from .scheduling import active_ticket_count, ensure_policy
 from .timeline import MIN_REASON, clean_reason
 
-TABS = [("users", "Users"), ("teams", "Teams"), ("services", "Services"), ("buildings", "Buildings"),
-        ("tickets", "Tickets"), ("outages", "Outages"), ("analytics", "Analytics"), ("removed", "Removed")]
+TABS = [("users", "Users"), ("teams", "Teams"), ("schedules", "Schedules"), ("policies", "Policies"),
+        ("services", "Services"), ("buildings", "Buildings"), ("tickets", "Tickets"), ("outages", "Outages"),
+        ("analytics", "Analytics"), ("removed", "Removed")]
 NEWEST_TICKETS = SETTINGS["administrator_console"]["newest_tickets_shown"]
 ENDED_OUTAGES_SHOWN = SETTINGS["administrator_console"]["ended_outages_shown"]
 UNFINISHED = ("open",) + HELD
@@ -129,6 +130,11 @@ def console(request: HttpRequest) -> HttpResponse:
                   "outages": len(showing_outages),
                   "removed": sum(removed_of_one_kind.count() for removed_of_one_kind in removed.values())}
     wanted_tab = request.GET.get("tab")
+    # The Schedules and Policies tabs show one team at a time: the one the address names, or the first
+    active_teams = [row["team"] for row in teams]
+    wanted_team = request.GET.get("team", "")
+    chosen_team = next((team for team in active_teams if str(team.pk) == wanted_team),
+                       active_teams[0] if active_teams else None)
     return render(request, "console/console.html", {
         # The Analytics tab is not a list of things, so it carries no count
         "tabs": [{"key": key, "label": label, "count": tab_counts.get(key)} for key, label in TABS],
@@ -137,6 +143,7 @@ def console(request: HttpRequest) -> HttpResponse:
         "showing_outages": showing_outages, "ended_outages": ended_outages, "analytics": analytics_numbers(chosen=request.GET.get("month")),
         "ticket_total": tab_counts["tickets"], "newest_tickets": NEWEST_TICKETS, "removed": removed,
         "removed_total": tab_counts["removed"],
+        "chosen_team": chosen_team,
     })
 
 
