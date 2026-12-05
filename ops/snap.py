@@ -45,6 +45,8 @@ from .models import Incident, PhotoReading, Service, User
 
 SNAP = SETTINGS["snap_and_report"]
 MODEL = SNAP["claude_model"]
+# What the site calls the AI, wherever a person reads about it
+NAME = SNAP["assistant_name"]
 SECONDS_TO_WAIT = SNAP["seconds_to_wait_for_the_ai"]
 LONGEST_SIDE = SNAP["photo_longest_side_in_pixels"]
 PHOTOS_IN_AN_HOUR = SNAP["photos_a_reporter_can_send_in_an_hour"]
@@ -232,7 +234,7 @@ def read_photo(reporter: User, uploaded: UploadedFile, note: str) -> tuple[Photo
     if not answer.get("shows_a_campus_problem"):
         reading.shows_a_campus_problem = False
         reading.save()
-        return reading, ("This photo does not look like a problem on campus, so it was not attached. "
+        return reading, (f"{NAME} does not see a problem on campus in this photo, so it was not attached. "
                          "Try another photo, or fill in the form yourself.")
 
     for field, value in apply_our_rules(answer, services).items():
@@ -244,7 +246,7 @@ def read_photo(reporter: User, uploaded: UploadedFile, note: str) -> tuple[Photo
 def what_was_filled_in(reading: PhotoReading) -> str:
     """The sentence a reporter reads once the form is filled in from their photo."""
     read_from = "your photo and your words" if reading.note else "your photo"
-    sentence = f"The form was filled in from {read_from}. Check it, add the building and the room, then submit."
+    sentence = f"{NAME} filled in the form from {read_from}. Check it, add the building and the room, then submit."
     if reading.raised_to_critical:
         sentence += f" A safety rule raised the severity to Critical: {reading.get_hazard_display().lower()}."
     return sentence
@@ -282,7 +284,7 @@ def what_the_reporter_kept(reading: PhotoReading, incident: Incident) -> str:
         changed.append(f"the service to {incident.service.name}")
     if incident.priority != reading.suggested_severity:
         changed.append(f"the severity to {incident.priority.title()}")
-    sentence = (f"Filed with a photo. The AI suggested {reading.suggested_service.name} at "
+    sentence = (f"Filed with a photo. {NAME} suggested {reading.suggested_service.name} at "
                 f"{reading.suggested_severity.title()} severity, and the reporter "
                 f"{'changed ' + ' and '.join(changed) if changed else 'kept both'}.")
     if reading.raised_to_critical:

@@ -155,6 +155,7 @@ EXPECTED = {
         "message_max_characters": whole_number(20, 300),
     },
     "snap_and_report": {
+        "assistant_name": text,
         "claude_model": text,
         "seconds_to_wait_for_the_ai": whole_number(5, 25),
         "photo_max_megabytes": whole_number(1, 20),

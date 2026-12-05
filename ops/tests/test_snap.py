@@ -316,7 +316,7 @@ class ReadingAPhotoTests(SnapCase):
     def test_a_photo_that_shows_no_campus_problem_fills_in_nothing(self):
         self.ask_claude.return_value = the_ai_says(shows_a_campus_problem=False)
         reading, problem = self.read()
-        self.assertEqual(problem, "This photo does not look like a problem on campus, so it was not attached. "
+        self.assertEqual(problem, "Topper does not see a problem on campus in this photo, so it was not attached. "
                                   "Try another photo, or fill in the form yourself.")
         self.assertEqual((reading.suggested_service, reading.suggested_title, reading.what_the_photo_shows), (None, "", ""))
         self.assertIs(PhotoReading.objects.get().shows_a_campus_problem, False)
@@ -404,6 +404,8 @@ class ThePageTests(SnapCase):
         self.assertIn('id="snap" data-url="/incidents/snap/"', html)
         self.assertIn("Snap and Report", html)
         self.assertIn("so your ticket reaches the right team the first time", html)
+        self.assertIn("Send a photo to Topper, our AI.", html)
+        self.assertIn('data-name="Topper"', html)
         for step in ("Add a few words, optional", "Add a photo", "Check the form, then submit",
                      "Read again with these words"):
             self.assertIn(step, html)
@@ -430,7 +432,7 @@ class ThePageTests(SnapCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {
             "filled": True, "reading": reading.pk,
-            "message": "The form was filled in from your photo and your words. Check it, add the building and "
+            "message": "Topper filled in the form from your photo and your words. Check it, add the building and "
                        "the room, then submit.",
             "title": "Water dripping from the ceiling",
             "description": "A ceiling tile is stained and water is dripping from it onto the floor.",
@@ -439,7 +441,7 @@ class ThePageTests(SnapCase):
 
     def test_with_no_words_the_message_names_the_photo_alone(self):
         self.assertEqual(self.snap().json()["message"],
-                         "The form was filled in from your photo. Check it, add the building and the room, then submit.")
+                         "Topper filled in the form from your photo. Check it, add the building and the room, then submit.")
 
     def test_the_words_the_reporter_typed_reach_the_ai_and_are_kept(self):
         self.snap(note="  the Wi-Fi keeps dropping in this room  ")
@@ -457,7 +459,7 @@ class ThePageTests(SnapCase):
         answer = self.snap().json()
         self.assertEqual(answer, {
             "filled": False, "reading": None,
-            "message": "This photo does not look like a problem on campus, so it was not attached. "
+            "message": "Topper does not see a problem on campus in this photo, so it was not attached. "
                        "Try another photo, or fill in the form yourself."})
         self.assertEqual(PhotoReading.objects.count(), 1)
 
@@ -553,7 +555,7 @@ class FilingWithAPhotoTests(SnapCase):
     def test_the_timeline_says_the_reporter_kept_what_the_ai_suggested(self):
         self.file_ticket(self.reading())
         self.assertEqual(self.created_entry(),
-                         "Ticket created and routed to Plumbing. Filed with a photo. The AI suggested Pipes at "
+                         "Ticket created and routed to Plumbing. Filed with a photo. Topper suggested Pipes at "
                          "High severity, and the reporter kept both.")
 
     def test_the_timeline_says_what_the_reporter_changed(self):
@@ -571,7 +573,7 @@ class FilingWithAPhotoTests(SnapCase):
         self.ask_claude.return_value = the_ai_says(hazard="exposed_wiring", severity="medium")
         self.file_ticket(self.reading(), severity="critical")
         self.assertEqual(self.created_entry(),
-                         "Ticket created and routed to Plumbing. Filed with a photo. The AI suggested Pipes at "
+                         "Ticket created and routed to Plumbing. Filed with a photo. Topper suggested Pipes at "
                          "Critical severity, and the reporter kept both. A safety rule had raised the severity "
                          "to Critical: exposed wiring.")
 
@@ -652,7 +654,7 @@ class TheTicketPageTests(SnapCase):
             self.assertIn("From the photo", html, user.email)
             self.assertIn("A stained ceiling tile with water dripping from its lowest corner.", html, user.email)
             self.assertIn("Look at the pipe above the tile and bring a bucket.", html, user.email)
-            self.assertIn("Written by AI from the photo. Check it on site.", html, user.email)
+            self.assertIn("Written by Topper, the help desk AI, from the photo. Check it on site.", html, user.email)
             self.assertNotIn("Hazard:", html, user.email)
 
     def test_a_hazard_is_shown_above_the_reading(self):
@@ -730,6 +732,7 @@ class TheSettingsTests(SimpleTestCase):
         self.assertEqual((snap.MODEL, snap.SECONDS_TO_WAIT, snap.LONGEST_SIDE, snap.PHOTOS_IN_AN_HOUR),
                          (held["claude_model"], held["seconds_to_wait_for_the_ai"],
                           held["photo_longest_side_in_pixels"], held["photos_a_reporter_can_send_in_an_hour"]))
+        self.assertEqual(snap.NAME, held["assistant_name"])
         self.assertEqual(forms.MAX_PHOTO_BYTES, held["photo_max_megabytes"] * 1024 * 1024)
         self.assertEqual(forms.PhotoForm().fields["note"].max_length, held["note_max_characters"])
 

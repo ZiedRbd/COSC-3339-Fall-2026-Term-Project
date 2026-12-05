@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Incident form{% endblock %}
 {% block extra_js %}
-  {% if not incident and snap_is_set_up %}<script src="{% static 'js/snap.js' %}?v=2" defer></script>{% endif %}
+  {% if not incident and snap_is_set_up %}<script src="{% static 'js/snap.js' %}?v=3" defer></script>{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -13,10 +13,10 @@
       <p class="lead">Say what is wrong and where. The service you pick decides which team gets the ticket.</p>
     {% endif %}
     {% if not incident and snap_is_set_up %}
-      <section class="snap" id="snap" data-url="{% url 'snap_photo' %}" data-longest-side="{{ site_settings.snap_and_report.photo_longest_side_in_pixels }}" aria-labelledby="snap-title">
+      <section class="snap" id="snap" data-url="{% url 'snap_photo' %}" data-longest-side="{{ site_settings.snap_and_report.photo_longest_side_in_pixels }}" data-name="{{ site_settings.snap_and_report.assistant_name }}" aria-labelledby="snap-title">
         <div class="snap-head">
           <h2 class="snap-title" id="snap-title">Snap and Report</h2>
-          <p class="snap-lead">Not sure which service to pick? Send a photo. It fills in this form and picks the service, so your ticket reaches the right team the first time.</p>
+          <p class="snap-lead">Not sure which service to pick? Send a photo to {{ site_settings.snap_and_report.assistant_name }}, our AI. It fills in this form and picks the service, so your ticket reaches the right team the first time.</p>
         </div>
         <ol class="snap-steps">
           <li>

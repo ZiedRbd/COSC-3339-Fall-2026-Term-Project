@@ -139,9 +139,11 @@
     show("is-reading");
 
     const words = note.value.trim();
-    const sentences = ["Looking at your photo"]
-      .concat(words ? ["Reading your words"] : [])
-      .concat(["Picking the service", "Writing the ticket"]);
+    // The assistant has a name, set in config/settings.json
+    const name = block.dataset.name;
+    const sentences = [`${name} is looking at your photo`]
+      .concat(words ? [`${name} is reading your words`] : [])
+      .concat([`${name} is picking the service`, `${name} is writing the ticket`]);
     say(sentences[0]);
     sentences.slice(1).forEach((sentence, position) => later(() => say(sentence), (position + 1) * 750));
 

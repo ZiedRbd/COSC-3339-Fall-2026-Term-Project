@@ -271,6 +271,8 @@ The rules are in `ops/outages.py`, and the numbers and the message the system wr
 - A photo that shows no problem on campus is refused and is never put on a ticket. Picking another photo takes out what the last photo wrote in the form and leaves what the reporter typed.
 - A reporter can send a limited number of photos in an hour, and only somebody who can file a ticket can send one.
 
+**Its name.** The site calls the AI Topper, wherever a person reads about it: on the form, on the ticket page and on the timeline. The name is the `assistant_name` setting. The model behind it is Claude, named in the `claude_model` setting.
+
 **For solvers.** A ticket filed with a photo shows the photo on its page with two lines the AI wrote for whoever is sent: what the photo shows and what to check first, with any hazard above them, marked as written by AI. The first entry on the timeline says what the AI suggested and whether the reporter kept it or changed it.
 
 **For administrators.** The Analytics tab counts the tickets filed with a photo.
