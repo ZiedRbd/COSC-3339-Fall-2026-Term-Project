@@ -18,7 +18,7 @@ Django's built-in `runserver` is documented as development-only. gunicorn is the
 
 ## Web server and reverse proxy: nginx
 
-nginx listens on ports 80 and 443. It serves the static CSS, JavaScript and image files and the uploaded profile pictures directly, which is faster than routing them through Python, and forwards every other request to gunicorn over a local socket. It also terminates TLS so gunicorn never handles certificates. nginx in front of gunicorn is the conventional pairing for Django and the one DigitalOcean's own documentation uses.
+nginx listens on ports 80 and 443. It serves the static CSS, JavaScript and image files and the uploaded profile pictures and ticket photos directly, which is faster than routing them through Python, and forwards every other request to gunicorn over a local socket. It also terminates TLS so gunicorn never handles certificates. nginx in front of gunicorn is the conventional pairing for Django and the one DigitalOcean's own documentation uses.
 
 ## Hosting: DigitalOcean droplet
 
@@ -30,7 +30,7 @@ The TLS certificate is issued for a domain name, not for the server's bare IP ad
 
 ## Scheduled task: systemd timer
 
-Escalation has to happen whether or not anyone has the site open, so it runs as a scheduled task. A systemd timer starts a one-shot service every minute, and the service runs the `escalate` management command, which escalates overdue tickets and hands out tickets that were waiting. We chose a timer over a check on page load because a page-load check only runs when somebody visits, and over a task queue such as Celery because one command a minute does not justify a broker and a worker process.
+Escalation has to happen whether or not anyone has the site open, so it runs as a scheduled task. A systemd timer starts a one-shot service every minute, and the service runs the `escalate` management command, which escalates overdue tickets, hands out tickets that were waiting, and takes down or puts up outage banners. We chose a timer over a check on page load because a page-load check only runs when somebody visits, and over a task queue such as Celery because one command a minute does not justify a broker and a worker process.
 
 ## Email: Gmail SMTP
 
@@ -38,12 +38,16 @@ Notifications are sent through Gmail's SMTP server with an app password, using D
 
 ## Profile pictures: Pillow
 
-Django's `ImageField` requires Pillow and uses it to open every uploaded profile picture, so a file that is not really an image is refused. Only JPEG, PNG and WebP pictures of at most 2 MB are kept. Each picture is saved as a file under `media/avatars/` with a generated name, and the database stores only its path. On the server nginx serves that folder directly; in development Django serves it.
+Django's `ImageField` requires Pillow and uses it to open every uploaded profile picture, so a file that is not really an image is refused. Only JPEG, PNG and WebP pictures of at most 2 MB are kept. Each picture is saved as a file under `media/avatars/` with a generated name, and the database stores only its path. On the server nginx serves that folder directly; in development Django serves it. Snap and Report uses Pillow as well, to make a ticket photo smaller and save it again as a JPEG under `media/tickets/`.
+
+## Reading photos: Claude API
+
+Snap and Report sends a reporter's photo to the Claude API through the `anthropic` package and gets back an answer that fits a form written as a JSON schema, so the code always reads the same fields. The model is named in `config/settings.json` and the key is read from the environment. Without a key the ticket form works as it did before. We call the API from one function only, so the rest of the code does not depend on it.
 
 ## Configuration: environment variables
 
-The secret key, debug flag, allowed hosts, mail account, and database credentials are read from a `.env` file that is excluded from version control; the server has one and local development runs without it. The same codebase behaves differently per machine without any code changes. An `.env.example` in the repository documents the variable names.
+The secret key, debug flag, allowed hosts, mail account, database credentials and Claude API key are read from a `.env` file that is excluded from version control; the server has one and local development runs without it. The same codebase behaves differently per machine without any code changes. An `.env.example` in the repository documents the variable names. Limits and numbers that are not secret are in `config/settings.json`, which is read and checked when the server starts.
 
 ## Front end: Django templates
 
-Pages are rendered server-side with Django templates and styled with a small set of stylesheets split by concern. A base template holds the navigation bar and shared layout; each page extends it. A few small JavaScript files handle the show/hide password toggle, the live password rule checklist, severity filtering on the incident list, the confirmation dialogs for deleting a ticket, changing its status and saving a shift, the shift form popup on the schedule page, and the notification dropdown under the bell. No front-end framework was needed for the pages in scope.
+Pages are rendered server-side with Django templates and styled with a small set of stylesheets split by concern. A base template holds the navigation bar and shared layout; each page extends it. A few small JavaScript files handle the show/hide password toggle, the live password rule checklist, service and severity filtering on the incident list, the confirmation dialogs for deleting a ticket, changing its status and saving a shift, the shift form popup on the schedule page, the notification dropdown under the bell, the tabs and the dialog of the administrator console, and Snap and Report on the ticket form. No front-end framework was needed for the pages in scope.

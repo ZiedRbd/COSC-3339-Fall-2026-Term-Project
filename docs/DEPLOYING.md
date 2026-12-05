@@ -40,7 +40,7 @@ sudo mkdir -p /srv/campusdesk/media
 sudo chown -R www-data:www-data /srv/campusdesk/media
 ```
 
-nginx serves the folder and must accept uploads larger than its 1 MB default. Add these lines to the site's `server` block for port 443, as in `deploy/nginx.conf`, then reload:
+nginx serves the folder and must accept uploads larger than its 1 MB default. Add these lines to the site's `server` block for port 443, then reload. `deploy/nginx.conf` has the same lines in its port 80 block:
 
 ```
 client_max_body_size 5m;

@@ -34,10 +34,10 @@ endif
 
 while (Every minute the server runs\n**manage.py escalate**.\nIs the ticket still Assigned?) is (yes)
   if (Time at this tier >=\ntier wait x severity factor?) then (yes)
-    if (Does a later tier name a person who is active,\non the team, holds fewer than 3 tickets\nand is not the current holder?) then (yes)
+    if (Does a later tier have somebody who is active,\nholds fewer than 3 tickets and is not the current holder:\nthe team lead, or a named solver still on the team?) then (yes)
       :Assign to that tier's person\nClock starts again\nTimeline records who and how long\nOnly the new solver is notified;
     else (no)
-      if (Did the lead tick Administration\nas the team's last tier?) then (yes)
+      if (Does the policy end with Administration,\nticked by the lead or an administrator?) then (yes)
         #FFCFCA:Escalated to administration\nStatus = Open, unassigned, flagged\nShown in red, first in the incident list\nAdministrators and the team lead notified;
       else (no)
         #FFCFCA:Policy ran out\nStatus = Open, unassigned, flagged\nShown in red, first in the incident list\nTeam lead notified\n(administrators if the team has no active lead);

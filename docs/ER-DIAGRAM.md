@@ -43,11 +43,14 @@ erDiagram
         string password "hashed"
         string first_name
         string last_name
-        string role "reporter or solver"
+        string role "reporter, solver or auditor"
         string bio
         string avatar "optional, path of the profile picture file under media/"
         bool is_active "false once the user is removed, who can then no longer log in"
         bool is_superuser "administrator flag, false by default"
+        bool is_staff "Django admin access, false by default"
+        datetime last_login "nullable, when the user last signed in"
+        datetime date_joined "when the account was created, set by Django"
         datetime removed_at "nullable, when the user was removed"
         int removed_by_id FK "nullable, who removed the user"
         datetime created_at

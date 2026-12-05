@@ -28,6 +28,9 @@ entity "USER" as user {
     avatar : varchar
   * is_active : bool = true
   * is_superuser : bool = false
+  * is_staff : bool = false
+    last_login : datetime
+  * date_joined : datetime
     removed_at : datetime
     removed_by_id : int <<FK>>
   * created_at : datetime
