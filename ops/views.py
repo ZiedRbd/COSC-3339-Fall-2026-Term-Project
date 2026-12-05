@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timedelta
+from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
@@ -139,6 +140,11 @@ def incident_list(request: HttpRequest) -> HttpResponse:
             .select_related("service", "reported_by", "assigned_team", "assigned_to", "building")
             .order_by("-is_unassigned_after_escalation", "-created_at")
         )
+        # An auditor can narrow the list to the tickets filed between two days
+        date_search = _date_search(request)
+        if date_search["problem"]:
+            messages.error(request, date_search["problem"])
+        incidents = incidents.filter(**date_search["filters"])
     with_administration = set(EscalationTier.objects.filter(
     team_id__in=team_ids | led_ids, escalate_to="administration").values_list("team_id", flat=True))
     # What each row of the list needs: the status buttons this user may press on it, and whether an
@@ -153,7 +159,48 @@ def incident_list(request: HttpRequest) -> HttpResponse:
         
     else: 
         services = set(Service.objects.filter(is_active=True))
-    return render(request, "incidents/list.html", {"incidents": incidents, "services": services})
+    return render(request, "incidents/list.html", {
+        "incidents": incidents, "services": services,
+        # Only an auditor searches by date. For everybody else this is empty and the page shows no search.
+        "date_search": date_search if request.user.role == "auditor" else None,
+    })
+
+
+def _date_search(request: HttpRequest) -> dict[str, Any]:
+    """
+    The days an auditor asked for in the address, ?from=2026-12-01&to=2026-12-04,
+    turned into what the incident list needs: the filters for the query,
+    the two days as the page shows them again, and a sentence when what
+    was typed cannot be used. Both days are included, and a day is a day
+    on the site's own clock, not in UTC. Either day may be left out.
+    """
+    typed = {name: request.GET.get(name, "").strip() for name in ("from", "to")}
+    days = {}
+    for name, value in typed.items():
+        try:
+            days[name] = date.fromisoformat(value) if value else None
+        except ValueError:
+            return {"filters": {}, "from": "", "to": "", "searched": False, "words": "",
+                    "problem": "Pick each day from the calendar, or type it as year, month and day"}
+    first, last = days["from"], days["to"]
+    if first and last and first > last:
+        return {"filters": {}, "from": typed["from"], "to": typed["to"], "searched": False, "words": "",
+                "problem": "The first day cannot be after the last day"}
+    filters = {}
+    if first:
+        filters["created_at__gte"] = timezone.make_aware(datetime.combine(first, time.min))
+    if last:
+        # Up to, and not including, the first moment of the day after
+        filters["created_at__lt"] = timezone.make_aware(datetime.combine(last + timedelta(days=1), time.min))
+    written = {name: f"{day:%b} {day.day}, {day.year}" for name, day in days.items() if day}
+    if first and last:
+        words = f"from {written['from']} to {written['to']}"
+    elif first:
+        words = f"from {written['from']} on"
+    else:
+        words = f"up to {written['to']}" if last else ""
+    return {"filters": filters, "from": typed["from"], "to": typed["to"], "searched": bool(filters), "words": words,
+            "problem": ""}
 
 @login_required
 def incident_form(request: HttpRequest) -> HttpResponse:
