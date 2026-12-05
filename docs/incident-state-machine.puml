@@ -13,6 +13,8 @@ Resolved --> Open : reopened,\nassigned again automatically
 Closed --> Open : reopened,\nassigned again automatically
 Assigned --> Assigned : not started in time,\nescalated to the next tier\nthat has somebody to take it
 Assigned --> Open : policy ran out, or escalated\nto administration: marked unassigned
+Assigned --> Open : administrator removes the solver,\ntakes them off the team, moves the\nteam's services, or restores the ticket:\nback to the queue
+InProgress --> Open : administrator removes the solver,\ntakes them off the team, moves the\nteam's services, or restores the ticket:\nback to the queue
 
 note right of Open
   A ticket stays Open when the service has
@@ -24,7 +26,9 @@ note right of Open
   A ticket nobody started by the end of the policy is the
   exception: it is not assigned again
   automatically and stays Open until the
-  team lead hands it to a solver on call.
+  team lead hands it to a solver on call,
+  or a solver on the team who has room
+  takes it.
 end note
 
 note right of Assigned

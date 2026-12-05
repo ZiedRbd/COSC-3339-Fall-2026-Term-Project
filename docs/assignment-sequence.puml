@@ -14,6 +14,7 @@ Reporter -> Browser : Submit ticket form
 Browser -> View : POST /incidents/form
 View -> DB : Incident.objects.create(\nservice, reported_by, priority, ...\nassigned_team = service.owning_team)
 DB --> View : incident (status = open)
+View -> DB : snap.attach_photo(incident, photo_reading)\nwhen the form came with a Snap and Report photo
 View -> DB : INSERT IncidentUpdate ("created")
 View -> Assign : assign_on_creation(incident)
 
@@ -21,6 +22,7 @@ alt service has no owning team
   Assign -> DB : INSERT IncidentUpdate ("assignment_failed",\n"Nobody is on call for <service> right now,\nso this ticket is waiting to be assigned")
   Assign --> View : ticket stays Open
 else team found
+  Assign -> DB : _one_at_a_time(team)\nlock the team's row, so one request\nat a time hands out its tickets
   Assign -> Assign : assign_waiting(team, skip = this ticket)\nolder waiting tickets go first
   Assign -> Pick : pick_solver(team, incident.created_at)
   Pick -> DB : SELECT the primary shift running now,\nthen the secondary shift running now
@@ -47,6 +49,7 @@ else team found
   end
 end
 
+View -> DB : outages.check_for_outage(service)\nenough tickets against one service\nin a few minutes opens the outage banner
 View --> Browser : 302 redirect
 Browser --> Reporter : "Ticket #41 created"
 
