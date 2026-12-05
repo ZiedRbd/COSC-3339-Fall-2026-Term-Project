@@ -23,6 +23,16 @@ class SeedExamplesTests(Campus):
         self.assertFalse(examples.exclude(status__in=["resolved", "closed"]).exists())
         self.assertFalse(examples.filter(is_unassigned_after_escalation=True).exists())
 
+    def test_it_covers_this_month_and_the_three_before_so_this_month_and_all_time_differ(self):
+        from ops.analytics import this_month, totals
+        self.run_it()
+        months = {(ticket.created_at.year, ticket.created_at.month)
+                  for ticket in Incident.objects.filter(description=MARK)}
+        self.assertEqual(len(months), 4)
+        counted = totals(this_month())
+        self.assertGreater(counted["tickets"], counted["tickets_in_period"])
+        self.assertGreater(counted["tickets_in_period"], 0)
+
     def test_no_solver_loses_room_for_a_real_ticket(self):
         self.run_it()
         for solver in User.objects.filter(role="solver"):
