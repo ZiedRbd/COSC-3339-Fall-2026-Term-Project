@@ -56,6 +56,22 @@ sudo nginx -t && sudo systemctl reload nginx
 
 The `media/` folder is not in the repository, so a deploy never touches the pictures. Back it up with the database.
 
+## Snap and Report
+
+Photos sent with a ticket are files in `/srv/campusdesk/media/tickets/`, written and served the same way as the profile pictures above. The browser makes a photo smaller before it sends it, and the largest upload the application accepts is `photo_max_megabytes` in `config/settings.json`, which has to stay under nginx's `client_max_body_size`.
+
+Reading a photo needs a key for the Claude API. Add one line to `/srv/campusdesk/.env`, then restart:
+
+```
+ANTHROPIC_API_KEY=the key
+```
+
+```bash
+sudo systemctl restart campusdesk
+```
+
+Without the key the site works as before and the ticket form simply does not offer Snap and Report. The key is a secret: it goes in `.env` only, never in the repository and never in `config/settings.json`.
+
 ## Email
 
 Notification emails need two lines in `/srv/campusdesk/.env`, then a restart. Without them emails are written to the service log instead of being sent.

@@ -74,6 +74,16 @@
     "message_max_characters": 300
   },
 
+  "snap_and_report": {
+    "assistant_name": "Topper",
+    "claude_model": "claude-haiku-5-5",
+    "seconds_to_wait_for_the_ai": 20,
+    "photo_max_megabytes": 4,
+    "photo_longest_side_in_pixels": 1280,
+    "photos_a_reporter_can_send_in_an_hour": 60,
+    "note_max_characters": 200
+  },
+
   "email_server": {
     "host": "smtp.gmail.com",
     "port": 587,

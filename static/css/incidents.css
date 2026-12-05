@@ -466,3 +466,180 @@
     .ticket-main { padding: 16px 16px 16px 20px; }
     .detail-title { font-size: 24px; }
 }
+
+/* ---------- Snap and Report on the ticket form ----------
+   A dashed gold frame, like the crop marks around a print: the one
+   place on the form where a photo does the work. On the right is the
+   frame of a camera's viewfinder. It is the button, it shows the photo,
+   and a band of light sweeps down it while the photo is being read. */
+.snap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 240px;
+    gap: 18px 26px;
+    margin: 0 0 26px;
+    padding: 20px 22px 22px;
+    border: 2px dashed var(--gold-dark);
+    border-radius: 14px;
+    background: #fffaf0;
+}
+.snap-head, .snap-outcome { grid-column: 1 / -1; }
+.snap-title { margin: 0 0 6px; font-family: var(--display); font-size: 26px; line-height: 1.1; color: var(--navy-dark); }
+.snap-lead { margin: 0; max-width: 60ch; font-size: 16px; color: var(--ink, var(--navy-dark)); }
+
+/* The three steps, numbered because they happen in this order */
+.snap-steps { display: grid; gap: 16px; align-content: start; margin: 0; padding: 0; list-style: none; counter-reset: snap-step; }
+.snap-steps li { position: relative; min-height: 30px; padding-left: 42px; counter-increment: snap-step; }
+.snap-steps li::before {
+    content: counter(snap-step);
+    position: absolute;
+    left: 0;
+    top: -2px;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--navy);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+}
+.snap-step-name { display: block; font-size: 16px; font-weight: 700; color: var(--navy-dark); }
+.snap-step-hint { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+.snap-steps .form-input { margin-top: 8px; }
+
+/* The viewfinder */
+.snap-side { display: grid; gap: 10px; align-content: start; }
+.snap-finder {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 14px;
+    background: radial-gradient(circle at 50% 40%, #33399f 0%, var(--navy-dark) 72%);
+    color: #ffffff;
+    font: inherit;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+.snap-finder:hover, .snap.is-over .snap-finder { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(26, 28, 79, 0.28); }
+.snap-finder:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.snap-finder:disabled { cursor: progress; transform: none; }
+.snap-finder img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: filter 0.3s; }
+/* The four corner marks of a viewfinder */
+.snap-corners i { position: absolute; width: 28px; height: 28px; border: 3px solid var(--gold); transition: border-color 0.3s; }
+.snap-corners i:nth-child(1) { top: 12px; left: 12px; border-right: 0; border-bottom: 0; border-radius: 7px 0 0 0; }
+.snap-corners i:nth-child(2) { top: 12px; right: 12px; border-left: 0; border-bottom: 0; border-radius: 0 7px 0 0; }
+.snap-corners i:nth-child(3) { bottom: 12px; left: 12px; border-right: 0; border-top: 0; border-radius: 0 0 0 7px; }
+.snap-corners i:nth-child(4) { bottom: 12px; right: 12px; border-left: 0; border-top: 0; border-radius: 0 0 7px 0; }
+.snap-finder-ask {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 10px;
+    padding: 0 26px;
+    font-size: 16px;
+    font-weight: 700;
+    text-align: center;
+}
+.snap-camera { width: 46px; height: 46px; fill: none; stroke: var(--gold); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* With a photo in the frame, the words move to a strip along the bottom */
+.snap-finder.has-photo .snap-finder-ask {
+    inset: auto 0 0 0;
+    padding: 22px 10px 12px;
+    background: linear-gradient(to bottom, rgba(18, 18, 56, 0), rgba(18, 18, 56, 0.88));
+    font-size: 14px;
+}
+.snap-finder.has-photo .snap-camera { display: none; }
+.snap.is-reading .snap-finder-ask { display: none; }
+
+/* Reading: the photo dims, a fine grid appears over it, and a band of light sweeps down again and again */
+.snap-scan {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -50%;
+    height: 50%;
+    background: linear-gradient(to bottom, rgba(230, 181, 60, 0) 0%, rgba(230, 181, 60, 0.1) 45%, rgba(230, 181, 60, 0.5) 96%, #fff0b8 100%);
+    box-shadow: 0 6px 18px 2px rgba(230, 181, 60, 0.55);
+    opacity: 0;
+}
+.snap.is-reading .snap-scan { opacity: 1; animation: snap-sweep 1.25s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.snap.is-reading .snap-finder img { filter: saturate(0.45) brightness(0.72); }
+.snap.is-reading .snap-finder::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+.snap.is-reading .snap-corners i { animation: snap-corner 0.7s ease-in-out infinite alternate; }
+@keyframes snap-sweep { from { top: -50%; } to { top: 100%; } }
+@keyframes snap-corner { from { transform: scale(1); } to { transform: scale(1.22); } }
+/* Read, or not: the corner marks say which */
+.snap.is-done .snap-corners i { border-color: #58d68d; }
+.snap.is-problem .snap-corners i { border-color: #ff8f85; }
+.snap-again { justify-self: stretch; }
+/* These two are shown and hidden by the script. Their own display would otherwise win over hidden. */
+.snap-again[hidden], .snap-result[hidden] { display: none; }
+
+/* What came out of it */
+.snap-outcome { display: grid; gap: 12px; }
+.snap-outcome:has(.snap-status:empty) { display: none; }
+.snap-status { margin: 0; font-size: 16px; font-weight: 600; color: var(--navy-dark); }
+.snap.is-reading .snap-status::after { content: "..."; }
+.snap.is-done .snap-status { color: #17643a; }
+.snap.is-problem .snap-status { color: #a3261e; }
+.snap-result {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    margin: 0;
+    animation: snap-result 0.35s ease-out;
+}
+.snap-result > div { padding: 8px 14px; border: 1px solid var(--rule); border-radius: 10px; background: #ffffff; }
+.snap-result > div[hidden] { display: none; }
+.snap-result dt { font-size: 13px; color: var(--muted); }
+.snap-result dd { margin: 2px 0 0; font-size: 16px; font-weight: 700; color: var(--navy-dark); }
+#snap-result-words { font-weight: 500; font-style: italic; }
+@keyframes snap-result { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* A box of the form that the photo filled in, until the reporter changes it */
+.snap-filled {
+    border-color: var(--gold-dark) !important;
+    background: #fff6da !important;
+    animation: snap-filled 0.9s ease-out;
+}
+@keyframes snap-filled { from { box-shadow: 0 0 0 6px rgba(230, 181, 60, 0.55); } to { box-shadow: 0 0 0 0 rgba(230, 181, 60, 0); } }
+
+/* The photo of a ticket and what the AI read from it, on the ticket page */
+.ticket-photo {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 22px;
+    margin-top: 22px;
+    padding-top: 22px;
+    border-top: 1px solid var(--rule-soft);
+}
+.ticket-photo-link img { display: block; width: 100%; border-radius: 10px; border: 1px solid var(--rule); }
+.photo-brief { display: grid; gap: 12px; align-content: start; }
+.photo-brief .section-title, .photo-brief .notice, .photo-brief .hint { margin: 0; }
+.photo-brief .field-value { max-width: 70ch; }
+
+@media (max-width: 640px) {
+    .snap { grid-template-columns: 1fr; padding: 18px 16px 20px; }
+    .snap-finder { aspect-ratio: 4 / 3; }
+    .ticket-photo { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .snap.is-reading .snap-scan { animation: none; top: 25%; }
+    .snap.is-reading .snap-corners i, .snap-filled, .snap-result { animation: none; }
+    .snap-finder { transition: none; }
+}

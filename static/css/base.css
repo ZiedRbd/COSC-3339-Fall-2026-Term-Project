@@ -475,3 +475,14 @@ a { color: var(--navy); }
     .outage-since { flex-basis: 100%; padding-left: 30px; }
     .outage-banner + .page { padding-top: 20px; }
 }
+
+/* A page shown inside the administrator console, in a frame: only the
+   page itself is wanted, so the navigation, the outage banner and the
+   links back go. */
+.base-body.is-embedded { background: var(--sheet); }
+.is-embedded .navbar, .is-embedded .outage-banner, .is-embedded .skip-link, .is-embedded .back-link { display: none; }
+.is-embedded .page { padding: 0; }
+/* The heading of a page is written for the dark ground. Inside the console it sits on a light sheet. */
+.is-embedded .page-head { padding: 18px 22px 0; }
+.is-embedded .page-head h1 { color: var(--navy-dark); }
+.is-embedded .page-head .lead { color: var(--muted); }

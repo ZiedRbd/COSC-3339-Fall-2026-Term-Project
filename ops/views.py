@@ -5,24 +5,29 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import F, Prefetch, Q, QuerySet
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
+from django.views.decorators.clickjacking import xframe_options_sameorigin
+from django.views.decorators.http import require_POST
 
 from .access import can_edit_schedule_and_policy, can_override, is_admin
 from .json_settings import SETTINGS
-from .forms import AvatarForm, EscalationTierForm, IncidentForm, LoginForm, RegisterForm, ShiftForm
+from .forms import AvatarForm, EscalationTierForm, IncidentForm, LoginForm, PhotoForm, RegisterForm, ShiftForm
 from .lifecycle import ALLOWED_TRANSITIONS, STATUS_LABELS
-from .models import EscalationTier, Incident, IncidentUpdate, Notification, Service, Shift, Team, TeamMember, User
+from .models import (EscalationTier, Incident, IncidentUpdate, Notification, PhotoReading, Service, Shift, Team,
+                     TeamMember, User)
 from .notifications import notify, audit_report
 from .outages import check_for_outage
 from .scheduling import (MAX_ACTIVE_TICKETS, active_ticket_count, assign_all_waiting, assign_now,
                          assign_on_creation, assign_waiting, ensure_policy, is_lead, on_call_roster,
                          on_call_solvers, reassign,
                          validate_schedule, validate_secondary, who_is_on_call, who_is_secondary_on_call)
+from .snap import attach_photo, is_set_up, read_photo, what_the_reporter_kept, what_was_filled_in
+from .scheduling import take_over
 from .timeline import log_event
 
 def home(request: HttpRequest) -> HttpResponse:
@@ -178,8 +183,11 @@ def incident_form(request: HttpRequest) -> HttpResponse:
                 assigned_team=service.owning_team,
             )
             team = service.owning_team
+            created = f"Ticket created and routed to {team.name}" if team else "Ticket created"
+            # A photo sent with Snap and Report goes on the ticket, and the timeline says what the AI suggested
+            reading = attach_photo(incident, request.POST.get("photo_reading"))
             log_event(incident, request.user, "created",
-                      f"Ticket created and routed to {team.name}" if team else "Ticket created")
+                      f"{created}. {what_the_reporter_kept(reading, incident)}" if reading else created)
             # Hand the ticket to whoever is on call for that team right now
             assign_on_creation(incident)
             # Enough tickets against one service in a few minutes puts the outage banner up
@@ -188,7 +196,43 @@ def incident_form(request: HttpRequest) -> HttpResponse:
             return redirect("incidents")
     else:
         form = IncidentForm()
-    return render(request, "incidents/form.html", {"form": form})
+    return render(request, "incidents/form.html", {
+        "form": form, "snap_is_set_up": is_set_up(),
+        # The photo already read for this form, kept when the form comes back with a mistake to fix
+        "photo_reading": request.POST.get("photo_reading", ""),
+    })
+
+
+@login_required
+@require_POST
+def snap_photo(request: HttpRequest) -> JsonResponse:
+    """
+    Snap and Report: read the photo a reporter just chose on the ticket
+    form and answer with what to put in the form. Nothing is filed here:
+    the reporter still checks the form and submits it. The answer is
+    JSON because the page asks for it in the background.
+    """
+    if request.user.role in ("solver", "auditor"):
+        return JsonResponse({"filled": False, "message": "Only reporters can file tickets"}, status=403)
+    form = PhotoForm(request.POST, request.FILES)
+    if not form.is_valid():
+        first_problem = next(iter(form.errors.values()))[0]
+        return JsonResponse({"filled": False, "message": first_problem}, status=400)
+    reading, problem = read_photo(request.user, form.cleaned_data["photo"], form.cleaned_data["note"])
+    if problem:
+        # A photo that could not be read still goes on the ticket. A photo of no problem does not.
+        goes_on_the_ticket = reading is not None and reading.shows_a_campus_problem
+        return JsonResponse({"filled": False, "message": problem,
+                             "reading": reading.pk if goes_on_the_ticket else None})
+    service = reading.suggested_service
+    return JsonResponse({
+        "filled": True, "message": what_was_filled_in(reading), "reading": reading.pk,
+        "title": reading.suggested_title, "description": reading.suggested_description,
+        "service": reading.suggested_service_id, "severity": reading.suggested_severity,
+        # For the short summary under the photo: the service by name and the team the ticket will go to
+        "service_name": service.name if service else "",
+        "team": service.owning_team.name if service and service.owning_team else "",
+    })
 
 
 # A ticket is "not started" while Open or Assigned. Assignment is automatic,
@@ -487,6 +531,12 @@ def incident_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "team_view": request.user.role == "solver" or request.user.is_superuser,
         # The administrator reads a ticket but is not part of it, so has nothing to post
         "can_comment": _can_access_incident(request.user, incident),
+        # A ticket whose escalation ran out can be taken by a solver on its team
+        "can_take": (incident.is_unassigned_after_escalation and incident.status == "open"
+                     and incident.assigned_to_id is None and request.user.role == "solver"
+                     and _can_access_incident(request.user, incident)),
+        # What the AI read from the photo, for a ticket filed with Snap and Report
+        "photo_reading": PhotoReading.objects.filter(incident=incident).first(),
         # Which way an unassigned ticket ended: at Administration, or with the policy running out
         "to_administration": (incident.is_unassigned_after_escalation and team is not None
                               and team.escalation_tiers.filter(escalate_to="administration").exists()),
@@ -546,6 +596,25 @@ def incident_reassign(request: HttpRequest, pk: int) -> HttpResponse:
     return redirect("incident_detail", pk=pk)
 
 
+@login_required
+@require_POST
+@transaction.atomic
+def incident_take(request: HttpRequest, pk: int) -> HttpResponse:
+    """
+    A solver takes a ticket whose escalation ran out and that nobody
+    holds. The ticket is locked while it changes hands, so two solvers
+    who press the button at the same moment cannot both get it. The
+    rules live in scheduling.take_over.
+    """
+    incident = get_object_or_404(Incident.objects.select_for_update(of=("self",)), pk=pk, is_deleted=False)
+    problem = take_over(incident, request.user)
+    if problem:
+        messages.error(request, problem)
+    else:
+        messages.success(request, f"Ticket #{incident.pk} is yours now")
+    return redirect("incident_detail", pk=pk)
+
+
 def _future_shifts(team: Team, on_call_role: str = "primary") -> QuerySet[Shift]:
     """Shifts of one role still running or yet to come, earliest first."""
     return (
@@ -597,6 +666,7 @@ def _schedule_editors_only(request: HttpRequest, team: Team) -> HttpResponse | N
     return redirect("profile")
 
 
+@xframe_options_sameorigin
 @login_required
 def schedule(request: HttpRequest, team_id: int) -> HttpResponse:
     """
@@ -632,6 +702,7 @@ def schedule(request: HttpRequest, team_id: int) -> HttpResponse:
     return _schedule_page(request, team, form, open_form=request.method == "POST")
 
 
+@xframe_options_sameorigin
 @login_required
 def shift_edit(request: HttpRequest, team_id: int, shift_id: int) -> HttpResponse:
     """Change one upcoming shift. Same checks as adding one."""
@@ -682,6 +753,7 @@ def shift_edit(request: HttpRequest, team_id: int, shift_id: int) -> HttpRespons
     return _schedule_page(request, team, form, editing=shift, open_form=True)
 
 
+@xframe_options_sameorigin
 @login_required
 def shift_delete(request: HttpRequest, team_id: int, shift_id: int) -> HttpResponse:
     """
@@ -764,6 +836,7 @@ def calendar(request: HttpRequest) -> HttpResponse:
     })
 
 
+@xframe_options_sameorigin
 @login_required
 @transaction.atomic
 def team_policy(request: HttpRequest, team_id: int) -> HttpResponse:

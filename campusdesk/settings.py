@@ -77,6 +77,7 @@ TEMPLATES = [
                 "ops.context_processors.notifications",
                 "ops.context_processors.outages",
                 "ops.context_processors.site_settings",
+                "ops.context_processors.embedded",
             ],
         },
     },

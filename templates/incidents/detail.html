@@ -65,8 +65,38 @@
       <span class="field-value">{{ incident.description }}</span></div>
   </div>
 
-  {% if can_transition and incident.next_states or can_edit or reassign_targets or can_override %}
+  {% if incident.photo %}
+    <div class="ticket-photo">
+      <a href="{{ incident.photo.url }}" class="ticket-photo-link" title="Open the photo at full size">
+        <img src="{{ incident.photo.url }}" alt="Photo sent with this ticket">
+      </a>
+      {% if photo_reading.what_the_photo_shows %}
+        <div class="photo-brief">
+          <h2 class="section-title first">From the photo</h2>
+          {% if photo_reading.hazard != "none" %}
+            <p class="notice error">Hazard: {{ photo_reading.get_hazard_display }}</p>
+          {% endif %}
+          <div class="field"><span class="field-label">What it shows</span>
+            <span class="field-value">{{ photo_reading.what_the_photo_shows }}</span></div>
+          <div class="field"><span class="field-label">Check first</span>
+            <span class="field-value">{{ photo_reading.what_to_check_first }}</span></div>
+          <p class="hint">Written by {{ site_settings.snap_and_report.assistant_name }}, the help desk AI, from the photo. Check it on site.</p>
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if can_transition and incident.next_states or can_edit or reassign_targets or can_override or can_take %}
     <div class="ticket-actions">
+      {% if can_take %}
+        <div class="action">
+          <form method="post" action="{% url 'incident_take' incident.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn-gold">Take this ticket</button>
+          </form>
+          <p class="action-hint">Nobody holds it. Taking it makes you its solver.</p>
+        </div>
+      {% endif %}
       {% if can_transition %}
         {% for state in incident.next_states %}
           <div class="action">

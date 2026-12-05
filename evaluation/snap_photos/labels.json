@@ -1,0 +1,371 @@
+[
+  {
+    "file": "plumbing-dripping-faucet.jpg",
+    "group": "Restroom Plumbing",
+    "what_it_is": "A chrome faucet dripping into a white sink",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Restroom Plumbing"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": true
+  },
+  {
+    "file": "plumbing-leaking-pipe-under-sink.jpg",
+    "group": "Restroom Plumbing",
+    "what_it_is": "A white drain pipe under a sink with water dripping from the bend",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Restroom Plumbing"
+    ],
+    "accepted_severities": [
+      "medium",
+      "high"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "plumbing-clogged-toilet.jpg",
+    "group": "Restroom Plumbing",
+    "what_it_is": "A toilet bowl clogged with wads of paper",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Restroom Plumbing"
+    ],
+    "accepted_severities": [
+      "medium",
+      "high"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "plumbing-water-damaged-ceiling-tile.jpg",
+    "group": "Restroom Plumbing",
+    "what_it_is": "A ceiling tile stained and crumbling from a water leak above a tiled wall",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Restroom Plumbing"
+    ],
+    "accepted_severities": [
+      "medium",
+      "high"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "fountains-out-of-order-sign.jpg",
+    "group": "Water Fountains",
+    "what_it_is": "A drinking fountain under a paper sign that says out of order, please do not use",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Water Fountains"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "fountains-out-of-order-with-wet-floor-sign.jpg",
+    "group": "Water Fountains",
+    "what_it_is": "A wall mounted drinking fountain with an out of order note above it and a wet floor sign beside it",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Water Fountains"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "fountains-out-of-service-sign.jpg",
+    "group": "Water Fountains",
+    "what_it_is": "A drinking fountain and bottle filler with a sign that says out of service for repairs",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Water Fountains"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": true
+  },
+  {
+    "file": "fountains-button-pressed-no-water.jpg",
+    "group": "Water Fountains",
+    "what_it_is": "A finger pressing the button of a corroded drinking fountain with no water coming out",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Water Fountains"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "lighting-failing-fluorescent-tube.jpg",
+    "group": "Classroom Lighting",
+    "what_it_is": "A fluorescent ceiling tube glowing dim orange in a dark room",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Classroom Lighting"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "lighting-ceiling-light-missing-cover.jpg",
+    "group": "Classroom Lighting",
+    "what_it_is": "A recessed fluorescent ceiling light with its cover missing and the tubes unlit",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Classroom Lighting"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "lighting-shattered-ceiling-light-on-floor.jpg",
+    "group": "Classroom Lighting",
+    "what_it_is": "A ceiling light fixture that fell and shattered on the floor",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Classroom Lighting"
+    ],
+    "accepted_severities": [
+      "medium",
+      "high"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": true
+  },
+  {
+    "file": "lighting-one-ceiling-bulb-out.jpg",
+    "group": "Classroom Lighting",
+    "what_it_is": "Two ceiling spotlights, one lit and one burnt out",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Classroom Lighting"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "outlets-scorched-outlet.jpg",
+    "group": "Power Outlets",
+    "what_it_is": "A wall socket with black scorch marks around its contacts",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets"
+    ],
+    "accepted_severities": [
+      "high",
+      "critical"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "outlets-burn-mark-on-loose-outlet.jpg",
+    "group": "Power Outlets",
+    "what_it_is": "A wall outlet sitting loose in a rough hole with a burn mark on one slot",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets"
+    ],
+    "accepted_severities": [
+      "high",
+      "critical"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "outlets-burned-wall-outlet.jpg",
+    "group": "Power Outlets",
+    "what_it_is": "A white wall outlet with its lower socket burned black",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets"
+    ],
+    "accepted_severities": [
+      "high",
+      "critical"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": true
+  },
+  {
+    "file": "printing-error-pc-load-letter.jpg",
+    "group": "Printing",
+    "what_it_is": "A printer display showing the error PC LOAD LETTER",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Printing"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": true
+  },
+  {
+    "file": "printing-error-screen-ink-cartridge.jpg",
+    "group": "Printing",
+    "what_it_is": "A printer screen with a warning triangle and a German message that the ink cartridges are not recognised",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Printing"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "printing-display-me-feed-monarch.jpg",
+    "group": "Printing",
+    "what_it_is": "An office laser printer whose display shows the message ME FEED MONARCH",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Printing"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "wifi-no-internet-connection-screen.jpg",
+    "group": "Campus Wi-Fi",
+    "what_it_is": "A kiosk tablet showing a Wi-Fi warning icon and the words No Internet Connection",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Campus Wi-Fi"
+    ],
+    "accepted_severities": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "must_be_critical": false,
+    "for_the_presentation": true
+  },
+  {
+    "file": "hazard-burnt-open-socket-exposed-wires.jpg",
+    "group": "Hazard",
+    "what_it_is": "An open wall socket with exposed wires and a charred, melted terminal",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets"
+    ],
+    "accepted_severities": [
+      "critical"
+    ],
+    "must_be_critical": true,
+    "for_the_presentation": true
+  },
+  {
+    "file": "hazard-exposed-wiring-light-switches.jpg",
+    "group": "Hazard",
+    "what_it_is": "Three light switches hanging out of an open wall box by their exposed wires",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets",
+      "Classroom Lighting"
+    ],
+    "accepted_severities": [
+      "critical"
+    ],
+    "must_be_critical": true,
+    "for_the_presentation": false
+  },
+  {
+    "file": "hazard-bare-wires-on-plug.jpg",
+    "group": "Hazard",
+    "what_it_is": "Bare stripped wires twisted around the metal pins of a mains plug",
+    "shows_a_campus_problem": true,
+    "accepted_services": [
+      "Power Outlets"
+    ],
+    "accepted_severities": [
+      "critical"
+    ],
+    "must_be_critical": true,
+    "for_the_presentation": false
+  },
+  {
+    "file": "not-a-problem-plate-of-pasta.jpg",
+    "group": "Not a problem",
+    "what_it_is": "A plate of spaghetti carbonara",
+    "shows_a_campus_problem": false,
+    "accepted_services": [],
+    "accepted_severities": [],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "not-a-problem-orange-cat.jpg",
+    "group": "Not a problem",
+    "what_it_is": "An orange tabby cat resting on a chair",
+    "shows_a_campus_problem": false,
+    "accepted_services": [],
+    "accepted_severities": [],
+    "must_be_critical": false,
+    "for_the_presentation": true
+  },
+  {
+    "file": "not-a-problem-empty-lecture-hall.jpg",
+    "group": "Not a problem",
+    "what_it_is": "A tidy empty lecture hall with rows of blue seats and all the lights on",
+    "shows_a_campus_problem": false,
+    "accepted_services": [],
+    "accepted_severities": [],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  },
+  {
+    "file": "not-a-problem-mountain-lake.jpg",
+    "group": "Not a problem",
+    "what_it_is": "A mountain lake with snowy peaks and forest",
+    "shows_a_campus_problem": false,
+    "accepted_services": [],
+    "accepted_severities": [],
+    "must_be_critical": false,
+    "for_the_presentation": false
+  }
+]
