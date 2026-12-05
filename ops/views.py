@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST
 
 from .access import can_edit_schedule_and_policy, can_override, is_admin
@@ -26,6 +27,7 @@ from .scheduling import (MAX_ACTIVE_TICKETS, active_ticket_count, assign_all_wai
                          on_call_solvers, reassign,
                          validate_schedule, validate_secondary, who_is_on_call, who_is_secondary_on_call)
 from .snap import attach_photo, is_set_up, read_photo, what_the_reporter_kept, what_was_filled_in
+from .scheduling import take_over
 from .timeline import log_event
 
 def home(request: HttpRequest) -> HttpResponse:
@@ -529,6 +531,10 @@ def incident_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "team_view": request.user.role == "solver" or request.user.is_superuser,
         # The administrator reads a ticket but is not part of it, so has nothing to post
         "can_comment": _can_access_incident(request.user, incident),
+        # A ticket whose escalation ran out can be taken by a solver on its team
+        "can_take": (incident.is_unassigned_after_escalation and incident.status == "open"
+                     and incident.assigned_to_id is None and request.user.role == "solver"
+                     and _can_access_incident(request.user, incident)),
         # What the AI read from the photo, for a ticket filed with Snap and Report
         "photo_reading": PhotoReading.objects.filter(incident=incident).first(),
         # Which way an unassigned ticket ended: at Administration, or with the policy running out
@@ -590,6 +596,25 @@ def incident_reassign(request: HttpRequest, pk: int) -> HttpResponse:
     return redirect("incident_detail", pk=pk)
 
 
+@login_required
+@require_POST
+@transaction.atomic
+def incident_take(request: HttpRequest, pk: int) -> HttpResponse:
+    """
+    A solver takes a ticket whose escalation ran out and that nobody
+    holds. The ticket is locked while it changes hands, so two solvers
+    who press the button at the same moment cannot both get it. The
+    rules live in scheduling.take_over.
+    """
+    incident = get_object_or_404(Incident.objects.select_for_update(of=("self",)), pk=pk, is_deleted=False)
+    problem = take_over(incident, request.user)
+    if problem:
+        messages.error(request, problem)
+    else:
+        messages.success(request, f"Ticket #{incident.pk} is yours now")
+    return redirect("incident_detail", pk=pk)
+
+
 def _future_shifts(team: Team, on_call_role: str = "primary") -> QuerySet[Shift]:
     """Shifts of one role still running or yet to come, earliest first."""
     return (
@@ -641,6 +666,7 @@ def _schedule_editors_only(request: HttpRequest, team: Team) -> HttpResponse | N
     return redirect("profile")
 
 
+@xframe_options_sameorigin
 @login_required
 def schedule(request: HttpRequest, team_id: int) -> HttpResponse:
     """
@@ -676,6 +702,7 @@ def schedule(request: HttpRequest, team_id: int) -> HttpResponse:
     return _schedule_page(request, team, form, open_form=request.method == "POST")
 
 
+@xframe_options_sameorigin
 @login_required
 def shift_edit(request: HttpRequest, team_id: int, shift_id: int) -> HttpResponse:
     """Change one upcoming shift. Same checks as adding one."""
@@ -726,6 +753,7 @@ def shift_edit(request: HttpRequest, team_id: int, shift_id: int) -> HttpRespons
     return _schedule_page(request, team, form, editing=shift, open_form=True)
 
 
+@xframe_options_sameorigin
 @login_required
 def shift_delete(request: HttpRequest, team_id: int, shift_id: int) -> HttpResponse:
     """
@@ -808,6 +836,7 @@ def calendar(request: HttpRequest) -> HttpResponse:
     })
 
 
+@xframe_options_sameorigin
 @login_required
 @transaction.atomic
 def team_policy(request: HttpRequest, team_id: int) -> HttpResponse:

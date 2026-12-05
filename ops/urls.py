@@ -21,6 +21,7 @@ urlpatterns = [
     path("incidents/<int:pk>/comment/", views.incident_comment, name="incident_comment"),
     path("incidents/<int:pk>/report/", views.auditor_notify_admin, name="auditor_incident_report"),
     path("incidents/<int:pk>/reassign/", views.incident_reassign, name="incident_reassign"),
+    path("incidents/<int:pk>/take/", views.incident_take, name="incident_take"),
     path("calendar/", views.calendar, name="calendar"),
     path("schedule/<int:team_id>/", views.schedule, name="schedule"),
     path("schedule/<int:team_id>/<int:shift_id>/edit/", views.shift_edit, name="shift_edit"),

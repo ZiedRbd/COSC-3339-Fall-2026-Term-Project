@@ -86,8 +86,17 @@
     </div>
   {% endif %}
 
-  {% if can_transition and incident.next_states or can_edit or reassign_targets or can_override %}
+  {% if can_transition and incident.next_states or can_edit or reassign_targets or can_override or can_take %}
     <div class="ticket-actions">
+      {% if can_take %}
+        <div class="action">
+          <form method="post" action="{% url 'incident_take' incident.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn-gold">Take this ticket</button>
+          </form>
+          <p class="action-hint">Nobody holds it. Taking it makes you its solver.</p>
+        </div>
+      {% endif %}
       {% if can_transition %}
         {% for state in incident.next_states %}
           <div class="action">
