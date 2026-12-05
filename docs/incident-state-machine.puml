@@ -5,7 +5,7 @@ title Incident lifecycle
 
 state "In Progress" as InProgress
 
-Open --> Assigned : on-call solver found\n(automatic on creation,\nor a lead reassigns)
+Open --> Assigned : on-call solver found\n(automatic on creation,\na lead reassigns, or a solver\non the team takes a ticket\nwhose escalation ran out)
 Assigned --> InProgress : solver starts work
 InProgress --> Resolved : solver resolves
 Resolved --> Closed : solver closes
