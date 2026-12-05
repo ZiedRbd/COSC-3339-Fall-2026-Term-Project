@@ -144,6 +144,7 @@ COSC-3339-Fall-2026-Term-Project/
     ├── solver-sequence.puml    How a solver moves an assigned incident forward
     ├── assignment-sequence.puml  How a filed ticket is assigned to the solver on call
     ├── escalation-activity.puml  Activity diagram of the escalation process
+    ├── solver-activity.puml    What an on-call solver does from a ticket being filed to it being resolved, with the escalation path
     ├── TECHNOLOGY.md           Technology choices and reasoning
     └── DEPLOYING.md            Steps to release to the server
 ```
