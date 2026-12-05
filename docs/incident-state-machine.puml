@@ -1,20 +1,35 @@
-@startuml
+@startuml CampusDesk incident state machine
 title Incident lifecycle
 
 [*] --> Open : ticket filed
 
 state "In Progress" as InProgress
 
-Open --> Assigned : on-call solver found\n(automatic on creation,\na lead reassigns, or a solver\non the team takes a ticket\nwhose escalation ran out)
+' The normal path, in black
 Assigned --> InProgress : solver starts work
 InProgress --> Resolved : solver resolves
 Resolved --> Closed : solver closes
 Resolved --> Open : reopened,\nassigned again automatically
 Closed --> Open : reopened,\nassigned again automatically
-Assigned --> Assigned : not started in time,\nescalated to the next tier\nthat has somebody to take it
-Assigned --> Open : policy ran out, or escalated\nto administration: marked unassigned
+
+' How a ticket gets its solver: one arrow for each way
+Open -[#1F6FB2,bold]-> Assigned : AUTO-ASSIGNED\nto the primary on call, or to the\nsecondary when the primary holds 3,\nat filing or as soon as one has room
+Open -[#2E8B57,bold]-> Assigned : CLAIMED\na solver on the team with room\ntakes a ticket whose escalation ran out
+Open -[#B98B1D,bold]-> Assigned : HANDED OVER\nthe team lead gives it to\nwhoever is on call now
+Assigned -[#D2691E,bold]-> Assigned : ESCALATED\nnot started in time: auto-assigned\nto the next tier that has\nsomebody to take it
+Assigned -[#D2691E,bold]-> Open : ESCALATION RAN OUT\nor escalated to administration:\nmarked unassigned, shown in red
+
+' What an administrator's removals do to a ticket somebody holds
 Assigned --> Open : administrator removes the solver,\ntakes them off the team, moves the\nteam's services, or restores the ticket:\nback to the queue
 InProgress --> Open : administrator removes the solver,\ntakes them off the team, moves the\nteam's services, or restores the ticket:\nback to the queue
+
+' Override: from any state, drawn as its own source so the five arrows stay readable
+state "Override\nby an administrator, or by the\nlead of the ticket's team.\nFrom ANY state, always with a reason" as Override #FFE9E7
+Override -[#B3202A,dashed]-> Open : forced Open:\nback to the queue
+Override -[#B3202A,dashed]-> Assigned : given to any active\nsolver on the team
+Override -[#B3202A,dashed]-> InProgress : forced
+Override -[#B3202A,dashed]-> Resolved : forced
+Override -[#B3202A,dashed]-> Closed : closed from\nany state
 
 note right of Open
   A ticket stays Open when the service has
@@ -66,6 +81,14 @@ note bottom of Closed
 end note
 
 legend right
+  |= Arrow |= Meaning |
+  | Blue | Auto-assigned to whoever is on call |
+  | Green | Claimed by a solver on the team |
+  | Gold | Handed over by the team lead |
+  | Orange | Escalation, by the minute job |
+  | Red, dashed | Override, by an administrator or the lead of the ticket's team |
+  | Black | The normal buttons |
+
   |= Rule |= Effect |
   | Skip a state | Refused, message names both states |
   | Go backward | Refused unless reopening from Resolved or Closed |

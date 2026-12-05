@@ -1,0 +1,67 @@
+@startuml CampusDesk solver activity
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #555555
+skinparam activity {
+  BackgroundColor #FAFAFA
+  BorderColor #444444
+  DiamondBackgroundColor #DDE7F0
+  DiamondBorderColor #444444
+}
+
+title What an on-call solver does, from a ticket being filed to it being resolved
+
+|Reporter|
+start
+:Files a ticket against a service;
+
+|System|
+:Routes the ticket to the team that owns the service;
+if (Primary on call holds\nfewer than 3 tickets?) then (yes)
+  :Assigns it to the primary on call;
+elseif (Secondary on call holds\nfewer than 3 tickets?) then (yes)
+  :Assigns it to the secondary on call;
+else (no)
+  :The ticket waits, Open and unassigned,\nuntil someone on call has room;
+  :Assigns it to that solver;
+endif
+:Status = Assigned, tier 1\nStarts the escalation clock\nNotifies the solver in the app and by email;
+
+|On-call solver|
+:Sees the notification under the bell;
+if (Starts work before the wait of the tier is over?\nwait of the tier x severity factor) then (yes)
+  :Opens the ticket and presses Start work\nAssigned to In Progress;
+  |System|
+  :Stops the escalation clock for good\nNotifies the reporter: work started;
+  |On-call solver|
+  :Adds notes while working\nThe reporter reads them on the timeline;
+  :Presses Resolve\nIn Progress to Resolved;
+  |System|
+  :Notifies the reporter: resolved;
+  |On-call solver|
+  :Presses Close\nResolved to Closed;
+  stop
+else (no)
+  |System|
+  :The minute job, manage.py escalate,\nfinds the ticket overdue at its tier;
+  if (Does a later tier have somebody who is active,\nholds fewer than 3 tickets and is not the holder?) then (yes)
+    #FFE9C7:Escalates: takes the ticket from this solver\nand assigns it to that tier's person\nRestarts the clock and writes the timeline\nNotifies only the new solver;
+    |Next solver in the policy|
+    :Has the same choice:\nstart work in time, or the ticket moves up again;
+    stop
+  else (no)
+    #FFCFCA:Escalation ran out\nThe ticket is Open, unassigned, shown in red\nNotifies the team lead, and the administrators\nwhen the policy ends with Administration;
+    |Team lead, or a solver on the team|
+    :The lead hands it to someone on call,\nor a solver with room presses Take this ticket\nThe ticket is Assigned again, at tier 1;
+    stop
+  endif
+endif
+
+legend right
+  The reporter is told when work starts and when the ticket is resolved.
+  The reporter is never told about an escalation.
+
+  Severity factor on every wait: critical 0.5, high 0.75, medium 1, low 2
+endlegend
+
+@enduml
