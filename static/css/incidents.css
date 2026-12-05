@@ -643,3 +643,8 @@
     .snap.is-reading .snap-corners i, .snap-filled, .snap-result { animation: none; }
     .snap-finder { transition: none; }
 }
+
+/* The auditor's search by the day a ticket was filed, above the incident list */
+.date-search { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; margin-bottom: 16px; }
+.date-search .form-item { margin: 0; }
+.date-search-count { flex-basis: 100%; margin: 0; font-weight: 600; color: var(--navy-dark); }

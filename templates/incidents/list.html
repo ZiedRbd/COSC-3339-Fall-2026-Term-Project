@@ -22,6 +22,24 @@
   {% endfor %}
 {% endif %}
 
+{% if date_search %}
+  <form method="get" class="card wide date-search" aria-label="Search by the day a ticket was filed">
+    <div class="form-item">
+      <label for="date-from" class="form-label">Filed from</label>
+      <input type="date" id="date-from" name="from" class="form-input" value="{{ date_search.from }}">
+    </div>
+    <div class="form-item">
+      <label for="date-to" class="form-label">Filed to</label>
+      <input type="date" id="date-to" name="to" class="form-input" value="{{ date_search.to }}">
+    </div>
+    <button type="submit" class="btn-gold">Search</button>
+    {% if date_search.searched or date_search.from or date_search.to %}<a href="{% url 'incidents' %}" class="btn-small">Clear</a>{% endif %}
+    {% if date_search.searched %}
+      <p class="date-search-count">{{ incidents|length }} ticket{{ incidents|length|pluralize }} filed {{ date_search.words }}</p>
+    {% endif %}
+  </form>
+{% endif %}
+
 <aside class="filter-sidebar" aria-label="Filter by severity">
   <h3>Filter Incidents</h3>
   
