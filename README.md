@@ -70,6 +70,7 @@ COSC-3339-Fall-2026-Term-Project/
 │       ├── seed_shifts.py      Seeds 24/7 on-call shifts, for a week or up to a chosen day
 │       ├── escalate.py         One pass of the escalation timer, run every minute on the server
 │       ├── loadtest.py         Times the incident list as the number of tickets grows; saves nothing
+│       ├── seed_examples.py    Adds finished example tickets for this month, a few with a photo; changes nothing real
 │       └── snap_accuracy.py    Sends the labelled test photos to the Claude API and prints the score; saves nothing
 ├── templates/                  HTML pages
 │   ├── base.html               Shared layout and navigation
@@ -202,7 +203,7 @@ Open -> Assigned -> In Progress -> Resolved -> Closed
                                           +--- reopened back to Open ---+
 ```
 
-Only legal moves are accepted; an illegal move (skipping a step, or going backward without reopening) is rejected with a message explaining why. The system makes one backward move itself: when nobody starts a ticket by the end of its team's policy, the ticket returns from Assigned to Open with nobody assigned, and it is not handed out again until the team lead reassigns it. The full diagram is in [`docs/incident-state-machine.puml`](docs/incident-state-machine.puml).
+Only legal moves are accepted; an illegal move (skipping a step, or going backward without reopening) is rejected with a message explaining why. The system makes one backward move itself: when nobody starts a ticket by the end of its team's policy, the ticket returns from Assigned to Open with nobody assigned, and it is not handed out again until the team lead reassigns it or a solver on the team who has room takes it from the ticket page. The full diagram is in [`docs/incident-state-machine.puml`](docs/incident-state-machine.puml).
 
 **Timeline.** Each ticket keeps an automatic, non-editable timeline of everything that happens to it: creation, assignment, a failed assignment (why the ticket is waiting), reassignment, escalation, status changes (old to new), severity changes, detail edits (old to new value), comments, notes, an override, and a removal or restoring by an administrator. Every entry records a user and the time. An entry the system writes by itself is recorded under the user it concerns: the reporter when the ticket is filed, the solver who receives it from the queue, or the solver who held it when it escalated. A reporter reads a plainer version: who has the ticket now, or that it is waiting for a solver. Why it moved from one solver to the next, and the alert that nobody took it in time, are shown to solvers and the administrator only. The timeline is reached by opening a ticket from the profile or incident list. It is stored in the `IncidentUpdate` table.
 
