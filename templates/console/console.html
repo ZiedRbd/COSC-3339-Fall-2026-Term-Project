@@ -148,10 +148,24 @@
 </section>
 
 <section class="card wide console-panel" id="panel-tickets" role="tabpanel" aria-labelledby="tab-tickets"{% if open_tab != "tickets" %} hidden{% endif %}>
-  <div class="console-bar">
-    <input type="search" class="form-input console-filter" data-filter placeholder="Filter tickets" aria-label="Filter tickets">
-    {% if ticket_total > newest_tickets %}<span class="muted">Showing the {{ newest_tickets }} newest of {{ ticket_total }}</span>{% endif %}
-  </div>
+  {% if open_ticket %}
+    <div class="console-bar">
+      <a href="?tab=tickets{% if ticket_search %}&amp;find={{ ticket_search|urlencode }}{% endif %}" class="btn-small">Back to the list</a>
+      <span class="muted">Ticket {{ open_ticket.pk }}, shown here as its solver sees it</span>
+    </div>
+    <iframe class="console-frame" title="Ticket {{ open_ticket.pk }}" src="{% url 'incident_detail' open_ticket.pk %}"></iframe>
+  {% else %}
+  <form method="get" class="console-bar console-search">
+    <input type="hidden" name="tab" value="tickets">
+    <input type="search" name="find" class="form-input console-filter" value="{{ ticket_search }}" placeholder="Find any ticket by number or title" aria-label="Find any ticket by number or title">
+    <button type="submit" class="btn-small">Search</button>
+    {% if ticket_search %}
+      <a href="?tab=tickets" class="btn-small">Clear</a>
+      <span class="muted">{{ tickets_found }} ticket{{ tickets_found|pluralize }} found among all {{ ticket_total }}</span>
+    {% elif ticket_total > newest_tickets %}
+      <span class="muted">Showing the {{ newest_tickets }} newest of {{ ticket_total }}. Search to reach an older one.</span>
+    {% endif %}
+  </form>
   <div class="table-scroll">
   <table class="incident-table console-table">
     <thead><tr><th>No.</th><th>Title</th><th>Service</th><th>Status</th><th>With</th><th>Actions</th></tr></thead>
@@ -159,7 +173,7 @@
       {% for ticket in tickets %}
         <tr>
           <td>{{ ticket.pk }}</td>
-          <td><a href="{% url 'incident_detail' ticket.pk %}" target="_blank" rel="noopener" title="Opens the ticket in a new tab">{{ ticket.title }}</a></td>
+          <td><a href="?tab=tickets&amp;open={{ ticket.pk }}{% if ticket_search %}&amp;find={{ ticket_search|urlencode }}{% endif %}" title="Opens the ticket here, on the console">{{ ticket.title }}</a></td>
           <td>{{ ticket.service.name }}</td>
           <td><span class="badge {{ ticket.status }}">{{ ticket.get_status_display }}</span></td>
           <td>{% if ticket.assigned_to %}{{ ticket.assigned_to.first_name }} {{ ticket.assigned_to.last_name }}{% else %}<span class="muted">Nobody</span>{% endif %}</td>
@@ -169,11 +183,12 @@
           </td>
         </tr>
       {% empty %}
-        <tr><td colspan="6" class="muted">No tickets yet.</td></tr>
+        <tr><td colspan="6" class="muted">{% if ticket_search %}No ticket matches that search.{% else %}No tickets yet.{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>
   </div>
+  {% endif %}
 </section>
 
 <section class="card wide console-panel" id="panel-outages" role="tabpanel" aria-labelledby="tab-outages"{% if open_tab != "outages" %} hidden{% endif %}>
