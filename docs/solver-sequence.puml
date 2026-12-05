@@ -14,7 +14,7 @@ Browser -> Nginx : GET /incidents/12/
 Nginx -> View : forward request
 View -> DB : SELECT incident 12
 DB --> View : incident row (status = assigned)
-View -> View : _can_access_incident:\nreporter, team member, or lead\n(an administrator may read any ticket)
+View -> View : _can_access_incident:\nreporter, auditor, team member, or lead\n(an administrator may read any ticket)
 View -> DB : SELECT updates for incident 12
 DB --> View : timeline rows
 View --> Browser : Render page with allowed next actions
@@ -33,7 +33,7 @@ View -> Rules : is "in_progress" allowed from "assigned"?
 Rules --> View : allowed
 View -> DB : UPDATE incident\nSET status = in_progress
 View -> DB : INSERT IncidentUpdate\n(incident, author, type = status_change,\nold = assigned, new = in_progress, timestamp)
-View -> DB : INSERT Notification for the reporter\n("Work has started on your ticket #12 (<title>)."),\nalso sent by email
+View -> DB : INSERT Notification for the reporter\n("Work has started on your ticket #12, <title>."),\nalso sent by email
 DB --> View : committed
 View --> Browser : 302 redirect to /incidents/12/\nwith success message
 Browser -> Nginx : GET /incidents/12/

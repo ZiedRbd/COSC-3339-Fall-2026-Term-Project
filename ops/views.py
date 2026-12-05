@@ -123,9 +123,11 @@ def incident_list(request: HttpRequest) -> HttpResponse:
         return redirect("profile")
     team_ids = set(TeamMember.objects.filter(user=request.user).values_list("team_id", flat=True))
     led_ids = set(Team.objects.filter(lead=request.user, is_active=True).values_list("id", flat=True))
-    # A ticket that was waiting for someone to come on call is picked up here
-    for team in Team.objects.filter(id__in=team_ids | led_ids, is_active=True):
-        assign_waiting(team)
+    # A ticket that was waiting for someone to come on call is picked up here.
+    # Not for an auditor: an auditor reading the list changes nothing.
+    if request.user.role != "auditor":
+        for team in Team.objects.filter(id__in=team_ids | led_ids, is_active=True):
+            assign_waiting(team)
     if(request.user.role != "auditor"):
         incidents = (
             Incident.objects.filter(is_deleted=False)
@@ -289,7 +291,13 @@ NOT_STARTED = ("open", "assigned")
 
 
 def _can_edit(user: User, incident: Incident) -> bool:
-    """The assigned solver always may; the reporter may until work starts."""
+    """
+    The assigned solver always may; the reporter may until work starts.
+    An auditor never may, also on a ticket the account filed or held
+    before it was made an auditor.
+    """
+    if user.role == "auditor":
+        return False
     if user.id == incident.assigned_to_id:
         return True
     return user.id == incident.reported_by_id and incident.status in NOT_STARTED
@@ -525,6 +533,7 @@ def incident_transition(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 
+@xframe_options_sameorigin
 @login_required
 @never_cache
 def incident_detail(request: HttpRequest, pk: int) -> HttpResponse:
@@ -540,7 +549,9 @@ def incident_detail(request: HttpRequest, pk: int) -> HttpResponse:
     if not (_can_access_incident(request.user, incident) or request.user.is_superuser):
         messages.error(request, "You do not have access to that ticket")
         return redirect("incidents")
-    if incident.status == "open" and incident.assigned_to_id is None and incident.assigned_team_id:
+    # Opening a waiting ticket gives it another chance at a solver, unless an auditor opened it
+    if (incident.status == "open" and incident.assigned_to_id is None and incident.assigned_team_id
+            and request.user.role != "auditor"):
         if assign_waiting(incident.assigned_team):
             incident.refresh_from_db()
     timeline = (
@@ -575,7 +586,9 @@ def incident_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "can_override": not incident.is_deleted and can_override(request.user, incident),
         # Solvers and the administrator see the team's side of the ticket: the alert when nobody took it,
         # and why it moved from one person to the next. A reporter sees only where the ticket stands.
-        "team_view": request.user.role == "solver" or request.user.is_superuser,
+        # The whole timeline, with tiers, reasons and overrides, for the people who run or audit the work.
+        # A reporter reads the plainer version.
+        "team_view": request.user.role in ("solver", "auditor") or request.user.is_superuser,
         # The administrator reads a ticket but is not part of it, so has nothing to post
         "can_comment": _can_access_incident(request.user, incident),
         # A ticket whose escalation ran out can be taken by a solver on its team

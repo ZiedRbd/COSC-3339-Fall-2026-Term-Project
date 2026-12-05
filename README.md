@@ -45,10 +45,12 @@ COSC-3339-Fall-2026-Term-Project/
 │   ├── views.py                Request handlers
 │   ├── forms.py                Form fields and validation
 │   ├── urls.py                 Application URL routing
+│   ├── console.py              The administrator console: its one page and the dialogs its buttons open
+│   ├── console_forms.py        The forms the console shows in its dialog
 │   ├── scheduling.py           Who is on call, schedule validation, assignment, escalation
 │   ├── notifications.py        Writes a notification and sends it by email
 │   ├── json_settings.py        Reads and checks config/settings.json when the server starts
-│   ├── context_processors.py   Unread notifications for the bell, and the settings, on every page
+│   ├── context_processors.py   Unread notifications, open outage banners, the settings, and whether the page is framed in the console, on every page
 │   ├── timeline.py             Writes entries to a ticket's timeline
 │   ├── buildings.py            Finds a campus building from what somebody typed
 │   ├── access.py               Who may do what: who is an administrator, who may override a ticket
@@ -86,11 +88,24 @@ COSC-3339-Fall-2026-Term-Project/
 │   ├── 404.html                Shown when an address leads nowhere
 │   ├── 403_csrf.html           Shown when a form is sent from a page left open too long
 │   ├── 500.html                Shown when the server fails; stands on its own
-│   └── incidents/
-│       ├── landing.html        Links to file a ticket or view the list
-│       ├── list.html           A solver's incident table for their teams, with the severity filter
-│       ├── form.html           Create and edit an incident
-│       └── detail.html         One incident with its timeline
+│   ├── incidents/
+│   │   ├── landing.html        Links to file a ticket or view the list
+│   │   ├── list.html           The incident table: a solver's teams or, for an auditor, every ticket with the date search; service and severity filters
+│   │   ├── form.html           Create and edit an incident
+│   │   └── detail.html         One incident with its timeline
+│   └── console/
+│       ├── console.html        The administrator console, one panel for each tab
+│       ├── _analytics.html     The Analytics tab
+│       ├── _bars.html          One list of bars on the Analytics tab
+│       ├── _team_frame.html    One team's schedule or policy editor inside the console
+│       ├── _dialog.html        The one dialog every action opens in
+│       ├── _form.html          A dialog holding one form
+│       ├── _confirm.html       A dialog that says what a removal means and confirms it
+│       ├── _handover.html      What a person still holds, each with a way to hand it over
+│       ├── _members.html       Who is on a team and who leads it
+│       ├── _override.html      The override dialog, with its warnings
+│       ├── _remove_team.html   Moving a team's services away, then removing the team
+│       └── _removed_cells.html When a removed row was removed, and by whom
 ├── static/
 │   ├── css/
 │   │   ├── base.css            Colours, type, page layout, top bar, and the notification bell
@@ -99,14 +114,16 @@ COSC-3339-Fall-2026-Term-Project/
 │   │   ├── profile.css         Profile page, profile picture, and a reporter's tickets
 │   │   ├── calendar.css        On-call calendar grid
 │   │   ├── pages.css           Home, services, log in, register, and the ticket form
+│   │   ├── console.css         The administrator console, its tabs and the analytics charts
 │   │   └── animations.css      The few things that move, and the reduced-motion rule
 │   ├── js/
 │   │   ├── password.js         Show/hide password and live rule checklist
 │   │   ├── incidents.js        Delete confirmation dialog
-│   │   ├── filter.js           Severity filtering on the incident list
+│   │   ├── filter.js           Service and severity filtering on the incident list
 │   │   ├── transition.js       Confirmation modal for status changes
 │   │   ├── schedule.js         Shift form popup and confirmation on the schedule page
 │   │   ├── notifications.js    Opens and closes the bell's list and lays out each notification
+│   │   ├── console.js          The console's tabs, row filter and dialog, and the month picker of the Analytics tab
 │   │   └── snap.js             Snap and Report: sends the photo and fills in the ticket form with the answer
 │   └── images/
 │       ├── favicon.svg         Browser tab icon
@@ -116,6 +133,8 @@ COSC-3339-Fall-2026-Term-Project/
 │   ├── escalate.service        systemd unit that runs one escalation pass
 │   ├── escalate.timer          systemd timer that starts it every minute
 │   └── nginx.conf              Reverse proxy configuration
+├── evaluation/
+│   └── snap_photos/            The 50 labelled test photos of Snap and Report, with labels.json and CREDITS.md
 └── docs/
     ├── ER-DIAGRAM.md           Entity relationship diagram
     ├── er-diagram.puml         Same diagram in PlantUML
@@ -153,6 +172,7 @@ between statuses are part of the program. The sizes of database columns need a m
 |---|---|---|
 | User ↔ Team | many-to-many | `TeamMember` join table |
 | Team → Service | one-to-many, optional | `Service.owning_team` |
+| Team → Service (moved from) | one-to-many, optional | `Service.moved_from_team` |
 | Service → Incident | one-to-many | `Incident.service` |
 | User → Incident (reporter) | one-to-many | `Incident.reported_by` |
 | User → Incident (assignee) | one-to-many, optional | `Incident.assigned_to` |
@@ -184,11 +204,11 @@ Full ER diagram: [`docs/ER-DIAGRAM.md`](docs/ER-DIAGRAM.md)
 
 ## Roles and Incident Lifecycle
 
-**Roles.** Every user is a *reporter* or a *solver* (the `role` field, default `reporter`).
+**Roles.** Every user is a *reporter*, a *solver* or an *auditor* (the `role` field, default `reporter`).
 - **Reporters** file tickets and add comments. From their profile page they can edit or delete their own tickets until a solver starts work on one. The service a ticket was filed against is fixed once it is routed. They cannot change a ticket's status.
 - **Solvers** work the tickets assigned to their team. They move the tickets assigned to them through the lifecycle and add notes; a team lead can move any ticket of the team. They see the full incident list, filtered to their team, and cannot file or delete tickets. Once work starts on a ticket, only the assigned solver can edit its details.
-- **Auditors** read every ticket and its whole timeline and change nothing. On the incident list they can search by the day a ticket was filed: a first day, a last day, or both, with both days included.
-- **Administrators** are users with `is_superuser` set, a flag on the account and not a third `role` value; the seeded one is a reporter. An administrator is notified when a ticket is escalated to administration on a team whose policy has that tier, when a second ticket, and each one after it, starts waiting in a team's queue, and in the lead's place when a team has no active lead. An administrator can open any ticket to read it. The normal buttons on a ticket are still checked for an administrator as for any other user; what an administrator can do beyond them is remove and restore things and override a ticket, described below. The seeded administrator cannot sign in to the Django admin.
+- **Auditors** read every ticket and its whole timeline and change nothing: an auditor can never edit a ticket, whatever role the account had before. From a ticket's page an auditor can send a report of at most 1000 characters, which notifies every administrator. On the incident list they can search by the day a ticket was filed: a first day, a last day, or both, with both days included.
+- **Administrators** are users with `is_superuser` set, a flag on the account and not a fourth `role` value; the seeded one is a reporter. An administrator is notified when a ticket is escalated to administration on a team whose policy has that tier, when a second ticket, and each one after it, starts waiting in a team's queue, and in the lead's place when a team has no active lead. An administrator can open any ticket to read it. The normal buttons on a ticket are still checked for an administrator as for any other user; what an administrator can do beyond them is remove and restore things and override a ticket, described below. The seeded administrator cannot sign in to the Django admin.
 
 Each role sees a different profile page. Any user can upload a profile picture there (JPEG, PNG or WebP, at most 2 MB); it is stored as a file under `media/avatars/`, outside the repository, and can be replaced or removed. A reporter's profile lists the tickets they filed, split into active and closed. A solver's profile lists the teams they belong to and the members of each team.
 
@@ -206,11 +226,11 @@ Open -> Assigned -> In Progress -> Resolved -> Closed
 
 Only legal moves are accepted; an illegal move (skipping a step, or going backward without reopening) is rejected with a message explaining why. The system makes one backward move itself: when nobody starts a ticket by the end of its team's policy, the ticket returns from Assigned to Open with nobody assigned, and it is not handed out again until the team lead reassigns it or a solver on the team who has room takes it from the ticket page. The full diagram is in [`docs/incident-state-machine.puml`](docs/incident-state-machine.puml).
 
-**Timeline.** Each ticket keeps an automatic, non-editable timeline of everything that happens to it: creation, assignment, a failed assignment (why the ticket is waiting), reassignment, escalation, status changes (old to new), severity changes, detail edits (old to new value), comments, notes, an override, and a removal or restoring by an administrator. Every entry records a user and the time. An entry the system writes by itself is recorded under the user it concerns: the reporter when the ticket is filed, the solver who receives it from the queue, or the solver who held it when it escalated. A reporter reads a plainer version: who has the ticket now, or that it is waiting for a solver. Why it moved from one solver to the next, and the alert that nobody took it in time, are shown to solvers and the administrator only. The timeline is reached by opening a ticket from the profile or incident list. It is stored in the `IncidentUpdate` table.
+**Timeline.** Each ticket keeps an automatic, non-editable timeline of everything that happens to it: creation, assignment, a failed assignment (why the ticket is waiting), reassignment, escalation, status changes (old to new), severity changes, detail edits (old to new value), comments, notes, an override, and a removal or restoring by an administrator. Every entry records a user and the time. An entry the system writes by itself is recorded under the user it concerns: the reporter when the ticket is filed, the solver who receives it from the queue, or the solver who held it when it escalated. A reporter reads a plainer version: who has the ticket now, or that it is waiting for a solver. Why it moved from one solver to the next, and the alert that nobody took it in time, are shown to solvers, auditors and the administrator only. The timeline is reached by opening a ticket from the profile or incident list. It is stored in the `IncidentUpdate` table.
 
 ## On-Call Scheduling and Assignment
 
-**Team leads.** Each team has a `lead`, a column on the Team table pointing at a user. It is not a role value: a solver may lead any number of teams, finding a team's lead is one row read, and a lead does not have to be a member of the team. A team's schedule and its escalation policy are edited by its lead, and by an administrator, who opens both from the Teams tab of the console and is held to the same rules as the lead. Only the lead can reassign the team's tickets; an administrator moves a ticket with an override.
+**Team leads.** Each team has a `lead`, a column on the Team table pointing at a user. It is not a role value: a solver may lead any number of teams, finding a team's lead is one row read, and a lead does not have to be a member of the team. A team's schedule and its escalation policy are edited by its lead, and by an administrator, who edits both inside the console, on its Schedules and Policies tabs, one team at a time, and is held to the same rules as the lead. Only the lead can reassign the team's tickets; an administrator moves a ticket with an override.
 
 **Shifts.** A shift is one solver covering one team between two instants. The interval is half open: a shift covers `starts_at` up to, but not including, `ends_at`, so the end instant belongs to the next shift. Shifts are edited on the team's schedule page, and every change is checked against the whole future schedule before it is saved. A save is refused, with a message naming the day and the window, when it would leave a gap between now and the last shift, double book a team, or put one person on two teams at once. It is also refused when it would put a reporter or a non-member on a shift. A shift that ends before it starts, has already ended, or starts before the hour that is running now is refused by the form. A shift is at most 12 hours, and the same solver cannot take two shifts in a row. Editing a shift's start or end moves the neighbouring shift's boundary with it, so the week stays whole in one save.
 
@@ -226,11 +246,19 @@ Only legal moves are accepted; an illegal move (skipping a step, or going backwa
 
 ## Escalation and Notifications
 
-**Escalation policy.** Each team has its own policy, edited by its lead or an administrator on the policy page, reached from the calendar, from the schedule and from the Teams tab of the console. A policy is a list of tiers, each with a wait in minutes. Tier 1 is always the on-call solver who first receives the ticket, so a policy always has at least one tier. A team that has not written a policy has the default one: the on-call solver has 5 minutes, then the lead has 10. Each later tier names either the team lead, which is a role, or one active solver on the team, which is a user. A wait must be a whole number of minutes from 1 to 1440. After the last tier the ticket is marked unassigned, shown in red at the top of the incident list for every solver on the team, and the lead is notified. A lead can tick Administration on the policy page to add it as a last tier with no wait. The ticket then ends the same way, the timeline and the notifications say it was escalated to administration, and the administrator is notified along with the lead. The tick is off until a lead turns it on, and it is stored as one more row of the policy, always the last.
+**Escalation policy.** Each team has its own policy, edited by its lead or an administrator on the policy page, reached from the calendar and from the schedule, and shown to an administrator on the Policies tab of the console. A policy is a list of tiers, each with a wait in minutes. Tier 1 is always the on-call solver who first receives the ticket, so a policy always has at least one tier. A team that has not written a policy has the default one: the on-call solver has 5 minutes, then the lead has 10. Each later tier names either the team lead, which is a role, or one active solver on the team, which is a user. A wait must be a whole number of minutes from 1 to 1440. After the last tier the ticket is marked unassigned, shown in red at the top of the incident list for every solver on the team, and the lead is notified. A lead or an administrator can tick Administration on the policy page to add it as a last tier with no wait. The ticket then ends the same way, the timeline and the notifications say it was escalated to administration, and the administrator is notified along with the lead. The tick is off until one of them turns it on, and it is stored as one more row of the policy, always the last.
 
 **The timer.** A solver takes responsibility for a ticket by moving it to In Progress. Until then the clock runs from the moment the ticket was assigned, and when the wait of its tier is up the ticket moves to the next tier: the solver changes, the timeline records it, and the new solver is notified. Severity changes every wait: critical tickets wait half as long, high three quarters, medium as written, low twice as long. A tier whose person cannot take the ticket (deactivated, no longer on the team, already holding three tickets, or already the holder) is passed over and named on the timeline. Reopening or reassigning a ticket starts the clock again at tier 1. The check is a scheduled task: a systemd timer runs `python manage.py escalate` once a minute, so it does not depend on anyone having the site open.
 
-**Notifications.** Every notification is a row in the `Notification` table, shown under the bell in the navigation bar, and is also sent by email. A solver is notified when a ticket is assigned to them automatically, reassigned to them by the lead, or escalated to them; the message carries the ticket number, the service, the severity and what to do next. The reporter is notified when work starts on their ticket and when it is resolved, and at no other point. A failed email is logged and never stops the action that caused it; after a failure, email pauses for five minutes so later requests are not slowed down.
+**Notifications.** Every notification is a row in the `Notification` table, shown under the bell in the navigation bar, and is also sent by email. A solver is notified when a ticket is assigned to them automatically, reassigned to them by the lead, escalated to them, given to them by an override, or taken by them after its escalation ran out; the message carries the ticket number, the service, the severity and what to do next. The reporter is notified when work starts on their ticket, when it is resolved, when an override changes its status, and when an administrator removes or restores it. A failed email is logged and never stops the action that caused it; after a failure, email pauses for five minutes so later requests are not slowed down.
+
+## Administrator Console
+
+The console is one page at `/console/`, for administrators only, with ten tabs: Users, Teams, Schedules, Policies, Services, Buildings, Tickets, Outages, Analytics and Removed. Every action opens in a dialog on that page, so nothing takes the administrator to a second page. The code is `ops/console.py`; the rules it calls are in `ops/removal.py`, `ops/overrides.py` and `ops/outages.py`.
+
+**What is managed there.** An administrator adds and edits users, with their name, email, role and password, and adds and edits teams, with their members and lead, services and buildings. The Schedules and Policies tabs show one team at a time, in the same editor its lead uses.
+
+**Tickets.** The Tickets tab lists the newest tickets, and its search box finds any ticket by its number or by words of its title, among all tickets and not only the newest ones. A ticket opens inside the console page, on the Tickets tab, and not in another browser tab.
 
 ## Removing and Restoring
 
@@ -240,7 +268,7 @@ Only legal moves are accepted; an illegal move (skipping a step, or going backwa
 
 **Transferring shifts.** A removed solver's shifts cannot all go to one person, because nobody may take two shifts in a row. The team's upcoming shifts are walked in order: a shift keeps its solver when it can, and one that cannot goes to the solver the administrator prefers if they are free, otherwise to someone who does not have the next shift, then to whoever has been given the fewest. The result is checked with the same rules as a lead's edit and saved only if the handover adds no problem to the schedule, so the team stays covered around the clock; a problem that was already there does not stop it. A shift the solver is working now is cut at that moment, and their secondary shifts are dropped. A removed solver can no longer be put on a shift.
 
-**Tickets, services and teams.** The tickets a removed solver was working on go back to waiting and the queue hands them out again. A removed service takes no new tickets, and the ones it has carry on. A team cannot be removed while it owns a service or has an unfinished ticket: its services move to another team first and its open tickets follow them into that team's queue. A removed team keeps its members, its policy and the shifts that were worked; the shifts it has not worked yet are dropped, so its solvers are free for other teams. It is restored with the services it handed over and their unfinished tickets, unless an administrator has since given a service to another team by hand. It comes back with no schedule, and only once it has an active lead and every tier that names a person names one who can still take a ticket. An administrator can remove a ticket at any status with a reason, which is written to its timeline. A restored ticket that someone was working on waits for a solver again, with the team that handles its service today. A ticket always goes to the team that owns its service, or stays with its own team when that one is gone.
+**Tickets, services and teams.** The tickets a removed solver was working on go back to waiting and the queue hands them out again. A removed service takes no new tickets, and the ones it has carry on. A team cannot be removed while it owns a service that is still in use or has an unfinished ticket: its services move to another team first and its open tickets follow them into that team's queue. A removed team keeps its members, its policy and the shifts that were worked; the shifts it has not worked yet are dropped, so its solvers are free for other teams. It is restored with the services it handed over and their unfinished tickets, unless an administrator has since given a service to another team by hand. It comes back with no schedule, and only once it has an active lead and every tier that names a person names one who can still take a ticket. An administrator can remove a ticket at any status with a reason of 5 to 500 characters, which is written to its timeline. A restored ticket that someone was working on waits for a solver again, with the team that handles its service today. A ticket always goes to the team that owns its service, or stays with its own team when that one is gone.
 
 **Two people at once.** Each rule first waits for anyone else who is changing the same row, then reads it again. Two administrators pressing the same button at the same moment are taken one after the other, and the second is told the thing is already done.
 
@@ -298,8 +326,10 @@ The Analytics tab of the administrator console shows how the help desk is doing.
 | Escalations, and by tier | Every escalation entry on a timeline, with the ones that found no tier listed last |
 | Top services | The services with the most tickets filed against them |
 | Top responders | The solvers who resolved the most tickets. A ticket counts once for a solver |
+| Overrides | Every override entry on a timeline |
+| Filed with a photo | The tickets filed with Snap and Report |
 
-- **This month** is the calendar month on the site's clock, from the first day at midnight until now. It is not the last 30 days. Every number is shown for this month and, beside it, for all time.
+- **This month** is the calendar month on the site's clock, from the first day at midnight until now. It is not the last 30 days. Each tile shows its number for the period picked and, beside it, for all time; registered users is always all time. The chart and the four lists show the period picked.
 - **Any earlier month can be picked** from a list or with the two arrows, back to the month the first ticket was filed in, and one click goes back to this month or to all time. A chart of tickets filed each day, or each month for all time, sits above the lists.
 - **Removed tickets are not counted.** Removed services and removed solvers stay in the lists, marked as removed, and a removed user is still a registered user, because what they did happened.
 - **An override is not a solver's work.** A ticket that was forced to In Progress or Resolved is left out of both times and out of the top responders, and overrides are counted on their own.
@@ -311,7 +341,7 @@ The Analytics tab of the administrator console shows how the help desk is doing.
 
 **What.** An override forces a new status, a new solver, or both, and closing a ticket from any state is one of them. Every one of the twenty moves between the five statuses is possible. A ticket sent to Open loses its solver and goes back through the queue, exactly as a reopened ticket does. Assigned and In Progress need a solver, the one named or else whoever holds the ticket, and an Assigned ticket starts tier 1 again. Resolved and Closed keep whoever had the ticket on record and free their slot for a ticket that was waiting. With no status named only the solver changes. The solver can be any active solver on the team, or its lead, even one who is off call or already holds three tickets; the queue gives nothing more to a solver who is over three.
 
-**Reason.** Every override needs a reason of at most 500 characters. A blank one is refused and nothing changes. The reason is written to the ticket's timeline in one entry of its own kind, with who did it, the old and new status and the old and new solver. A reporter sees a forced status with its reason, and a change of solver only as who has the ticket now.
+**Reason.** Every override needs a reason of 5 to 500 characters. A blank or shorter one is refused and nothing changes. The reason is written to the ticket's timeline in one entry of its own kind, with who did it, the old and new status and the old and new solver. A reporter sees a forced status with its reason, and a change of solver only as who has the ticket now.
 
 **Before and after.** `override_warnings` lists, before anyone confirms, the rules an override is about to step over: a move the normal buttons would refuse, a solver who is off call, a solver who will hold a fourth ticket, a holder who will lose the ticket. After it, the solver who gets the ticket, the solver who had it, the reporter when the status changed, and the team's lead when an administrator did it are each told once, with the reason.
 

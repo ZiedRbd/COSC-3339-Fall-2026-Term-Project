@@ -110,8 +110,20 @@ def console(request: HttpRequest) -> HttpResponse:
                 .annotate(unfinished=Count("incident", filter=Q(incident__is_deleted=False,
                                                                 incident__status__in=UNFINISHED))))
     every_ticket = Incident.objects.filter(is_deleted=False)
-    tickets = (every_ticket.select_related("service", "assigned_to", "assigned_team", "reported_by")
+    # The Tickets tab lists the newest tickets. A search reaches every ticket, however old:
+    # by its number when a number is typed, otherwise by the words of its title.
+    ticket_search = request.GET.get("find", "").strip()
+    found_tickets = every_ticket
+    if ticket_search.lstrip("#").isdigit():
+        found_tickets = every_ticket.filter(pk=int(ticket_search.lstrip("#")))
+    elif ticket_search:
+        for word in ticket_search.split():
+            found_tickets = found_tickets.filter(title__icontains=word)
+    tickets = (found_tickets.select_related("service", "assigned_to", "assigned_team", "reported_by")
                .order_by("-created_at")[:NEWEST_TICKETS])
+    # A ticket opened from the list is shown on the console page itself
+    wanted_ticket = request.GET.get("open", "")
+    open_ticket = every_ticket.filter(pk=int(wanted_ticket)).first() if wanted_ticket.isdigit() else None
     removed = {
         "users": User.objects.filter(is_active=False).select_related("removed_by").order_by("-removed_at"),
         "teams": Team.objects.filter(is_active=False).select_related("removed_by", "lead").order_by("-removed_at"),
@@ -144,6 +156,8 @@ def console(request: HttpRequest) -> HttpResponse:
         "ticket_total": tab_counts["tickets"], "newest_tickets": NEWEST_TICKETS, "removed": removed,
         "removed_total": tab_counts["removed"],
         "chosen_team": chosen_team,
+        "ticket_search": ticket_search, "tickets_found": found_tickets.count() if ticket_search else None,
+        "open_ticket": open_ticket,
     })
 
 
