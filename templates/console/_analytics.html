@@ -82,13 +82,9 @@
     </div>
     <div class="analytics-tile tile-photos">
       <dt>Filed with a photo</dt>
-      <dd class="tile-value"><span class="tile-number">{{ analytics.snap_and_report.with_a_photo }}</span></dd>
+      <dd class="tile-value"><span class="tile-number">{{ analytics.filed_with_a_photo.in_period }}</span></dd>
       <dd class="tile-note">Tickets a reporter filed with Snap and Report</dd>
-    </div>
-    <div class="analytics-tile tile-kept">
-      <dt>AI service kept</dt>
-      <dd class="tile-value">{% if analytics.snap_and_report.percent_kept is None %}<span class="tile-nothing">Nothing to measure yet</span>{% else %}<span class="tile-number">{{ analytics.snap_and_report.percent_kept }}</span> <span class="tile-unit">percent</span>{% endif %}</dd>
-      <dd class="tile-note">The reporter kept the service the AI picked on {{ analytics.snap_and_report.service_kept }} of {{ analytics.snap_and_report.with_a_suggestion }} ticket{{ analytics.snap_and_report.with_a_suggestion|pluralize }}</dd>
+      {% if not period.is_all_time %}<dd class="tile-compare">All time: {{ analytics.filed_with_a_photo.all_time }}</dd>{% endif %}
     </div>
   </dl>
 

@@ -273,7 +273,7 @@ The rules are in `ops/outages.py`, and the numbers and the message the system wr
 
 **For solvers.** A ticket filed with a photo shows the photo on its page with two lines the AI wrote for whoever is sent: what the photo shows and what to check first, with any hazard above them, marked as written by AI. The first entry on the timeline says what the AI suggested and whether the reporter kept it or changed it.
 
-**For administrators.** The Analytics tab counts the tickets filed with a photo and shows how often the reporter kept the service the AI picked.
+**For administrators.** The Analytics tab counts the tickets filed with a photo.
 
 **When the AI is not there.** A server with no key shows the form as it always was. When the AI is slow, busy or cannot be reached, the reporter reads one sentence saying so, fills in the form themselves, and the photo is still attached to the ticket.
 

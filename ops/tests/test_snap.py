@@ -27,7 +27,7 @@ from django.utils import timezone
 from PIL import Image
 
 from ops import forms, snap
-from ops.analytics import all_time, snap_and_report, this_month
+from ops.analytics import all_time, filed_with_a_photo, this_month
 from ops.json_settings import SETTINGS
 from ops.models import Incident, IncidentUpdate, PhotoReading, Service
 from ops.snap import (FILL_IT_IN, SYSTEM_PROMPT, AnswerNotUsable, answer_form, apply_our_rules, ask_claude,
@@ -686,52 +686,43 @@ class AnalyticsTests(SnapCase):
         self.file_ticket(self.snap().json()["reading"], service=service)
         return Incident.objects.latest("pk")
 
-    def test_nothing_filed_with_a_photo_is_no_percent_and_not_zero_percent(self):
+    def test_a_ticket_filed_with_no_photo_is_not_counted(self):
         self.file_ticket()
-        self.assertEqual(snap_and_report(this_month()),
-                         {"with_a_photo": 0, "with_a_suggestion": 0, "service_kept": 0, "percent_kept": None})
+        self.assertEqual(filed_with_a_photo(this_month()), {"in_period": 0, "all_time": 0})
 
-    def test_it_counts_how_often_the_reporter_kept_the_service_the_ai_picked(self):
-        self.filed()
+    def test_it_counts_the_tickets_filed_with_a_photo(self):
         self.filed()
         self.filed(service=self.wires)
-        self.assertEqual(snap_and_report(this_month()),
-                         {"with_a_photo": 3, "with_a_suggestion": 3, "service_kept": 2, "percent_kept": 67})
+        self.file_ticket()
+        self.assertEqual(filed_with_a_photo(this_month()), {"in_period": 2, "all_time": 2})
 
-    def test_a_photo_the_ai_could_not_read_is_a_photo_but_not_a_suggestion(self):
-        self.filed()
+    def test_a_photo_the_ai_could_not_read_still_counts_once_its_ticket_is_filed(self):
         self.ask_claude.side_effect = an_api_error(500)
         with self.assertLogs("ops.snap", level="WARNING"):
             self.file_ticket(self.snap().json()["reading"])
-        self.assertEqual(snap_and_report(this_month()),
-                         {"with_a_photo": 2, "with_a_suggestion": 1, "service_kept": 1, "percent_kept": 100})
+        self.assertEqual(filed_with_a_photo(this_month())["in_period"], 1)
 
     def test_a_photo_that_was_read_and_never_filed_is_not_counted(self):
         self.snap()
-        self.assertEqual(snap_and_report(all_time())["with_a_photo"], 0)
+        self.assertEqual(filed_with_a_photo(all_time()), {"in_period": 0, "all_time": 0})
 
-    def test_a_removed_ticket_and_a_ticket_of_another_month_are_not_counted(self):
+    def test_a_removed_ticket_is_not_counted_and_another_month_counts_only_for_all_time(self):
         removed, older = self.filed(), self.filed()
         self.filed()
         Incident.objects.filter(pk=removed.pk).update(is_deleted=True)
         Incident.objects.filter(pk=older.pk).update(created_at=timezone.now() - timedelta(days=70))
-        self.assertEqual(snap_and_report(this_month())["with_a_photo"], 1)
-        self.assertEqual(snap_and_report(all_time())["with_a_photo"], 2)
+        self.assertEqual(filed_with_a_photo(this_month()), {"in_period": 1, "all_time": 2})
+        self.assertEqual(filed_with_a_photo(all_time()), {"in_period": 2, "all_time": 2})
 
-    def test_the_analytics_tab_shows_both_numbers(self):
+    def test_the_analytics_tab_shows_the_number_and_nothing_about_what_the_ai_picked(self):
         self.filed()
         self.filed(service=self.wires)
         self.client.force_login(self.admin)
         html = " ".join(self.client.get("/console/?tab=analytics").content.decode().split())
-        self.assertIn("<dt>Filed with a photo</dt>", html)
-        self.assertIn('<span class="tile-number">50</span> <span class="tile-unit">percent</span>', html)
-        self.assertIn("The reporter kept the service the AI picked on 1 of 2 tickets", html)
-
-    def test_the_analytics_tab_says_so_when_there_is_nothing_to_measure(self):
-        self.client.force_login(self.admin)
-        html = " ".join(self.client.get("/console/?tab=analytics").content.decode().split())
-        self.assertIn("The reporter kept the service the AI picked on 0 of 0 tickets", html)
-
+        self.assertIn('<dt>Filed with a photo</dt> <dd class="tile-value"><span class="tile-number">2</span></dd>', html)
+        self.assertIn("Tickets a reporter filed with Snap and Report", html)
+        self.assertNotIn("AI service kept", html)
+        self.assertNotIn("kept the service", html)
 
 class TheSettingsTests(SimpleTestCase):
     def test_the_limits_and_the_model_come_from_the_settings_file(self):
