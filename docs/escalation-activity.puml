@@ -58,7 +58,8 @@ floating note right
   critical 0.5, high 0.75, medium 1, low 2
 
   A reopened ticket, and an unassigned ticket
-  that the lead reassigns, start again at tier 1
+  that the lead reassigns or a solver on the
+  team takes, start again at tier 1
   with a fresh clock.
 end note
 
