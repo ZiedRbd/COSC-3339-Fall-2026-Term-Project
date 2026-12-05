@@ -80,7 +80,7 @@
     "seconds_to_wait_for_the_ai": 20,
     "photo_max_megabytes": 4,
     "photo_longest_side_in_pixels": 1280,
-    "photos_a_reporter_can_send_in_an_hour": 60,
+    "photos_a_reporter_can_send_in_an_hour": 15,
     "note_max_characters": 200
   },
 
