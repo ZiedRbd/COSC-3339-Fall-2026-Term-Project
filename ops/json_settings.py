@@ -154,6 +154,15 @@ EXPECTED = {
         "message_min_characters": whole_number(2, 100),
         "message_max_characters": whole_number(20, 300),
     },
+    "snap_and_report": {
+        "assistant_name": text,
+        "claude_model": text,
+        "seconds_to_wait_for_the_ai": whole_number(5, 25),
+        "photo_max_megabytes": whole_number(1, 20),
+        "photo_longest_side_in_pixels": whole_number(400, 2000),
+        "photos_a_reporter_can_send_in_an_hour": whole_number(1, 500),
+        "note_max_characters": whole_number(10, 500),
+    },
     "email_server": {
         "host": text,
         "port": whole_number(1, 65535),

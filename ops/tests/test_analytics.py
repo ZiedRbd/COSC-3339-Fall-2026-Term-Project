@@ -453,9 +453,9 @@ class EverythingTests(AnalyticsCase):
         self.assertEqual(numbers["response_times"]["acknowledge"]["in_period_in_words"], "4 minutes")
         self.assertEqual(numbers["response_times"]["acknowledge"]["in_period_in_parts"], [("4", "minutes")])
         self.assertEqual(numbers["response_times"]["resolve"]["all_time_in_parts"], [("1", "hour"), ("12", "minutes")])
-        self.assertEqual(sorted(numbers), ["escalations", "months", "newer_month", "older_month", "over_time", "overrides",
-                                           "period", "phrases", "response_times", "rows_in_a_top_list", "severity",
-                                           "top_responders", "top_services", "totals"])
+        self.assertEqual(sorted(numbers), ["escalations", "filed_with_a_photo", "months", "newer_month", "older_month",
+                                           "over_time", "overrides", "period", "phrases", "response_times",
+                                           "rows_in_a_top_list", "severity", "top_responders", "top_services", "totals"])
 
     def test_the_arrows_point_at_the_months_on_either_side(self):
         self.filed(on(14, month=10))
@@ -489,7 +489,7 @@ class EverythingTests(AnalyticsCase):
             self.moved(ticket, "in_progress", on(10, 10, 4))
             self.moved(ticket, "resolved", on(10, 11, 0))
         self.assertEqual(queries(), with_one)
-        self.assertLessEqual(with_one, 10)
+        self.assertLessEqual(with_one, 11)
 
 
 class TheTabTests(AnalyticsCase):

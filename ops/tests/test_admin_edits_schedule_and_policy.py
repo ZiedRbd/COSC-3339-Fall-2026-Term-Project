@@ -205,8 +205,8 @@ class AdministratorEditsScheduleAndPolicyTests(Campus):
         other = Team.objects.create(name="Electrical", lead=self.lead)
         html = self.client.get("/console/?tab=teams").content.decode()
         for team in (self.team, other):
-            self.assertIn(f'<a href="/schedule/{team.pk}/" class="btn-small">Schedule</a>', html)
-            self.assertIn(f'<a href="/policy/{team.pk}/" class="btn-small">Escalation policy</a>', html)
+            self.assertIn(f'<a href="?tab=schedules&amp;team={team.pk}" class="btn-small">Schedule</a>', html)
+            self.assertIn(f'<a href="?tab=policies&amp;team={team.pk}" class="btn-small">Escalation policy</a>', html)
 
     def test_the_calendar_gives_an_administrator_who_is_a_solver_the_edit_links(self):
         self.ann.is_superuser = True
@@ -224,3 +224,65 @@ class AdministratorEditsScheduleAndPolicyTests(Campus):
         self.assertIn("Plumbing", calendar)
         self.assertNotIn("Edit schedule", calendar)
         self.assertNotIn(f"/schedule/{self.team.pk}/", calendar)
+
+
+class SchedulesAndPoliciesInTheConsoleTests(Campus):
+    """The two editors are tabs of the console: the team's own page, shown inside the console page."""
+
+    def setUp(self):
+        super().setUp()
+        self.other = Team.objects.create(name="Electrical", lead=self.lead)
+        self.client.force_login(self.admin)
+
+    def console(self, address="/console/"):
+        return " ".join(self.client.get(address).content.decode().split())
+
+    def test_the_console_has_a_schedules_tab_and_a_policies_tab(self):
+        html = self.console()
+        for tab in ("schedules", "policies"):
+            self.assertIn(f'id="tab-{tab}"', html)
+            self.assertIn(f'id="panel-{tab}"', html)
+
+    def test_each_tab_shows_the_first_team_until_another_is_picked(self):
+        html = self.console("/console/?tab=schedules")
+        first = Team.objects.filter(is_active=True).order_by("name").first()
+        self.assertIn(f'title="On-call schedule of {first.name}" src="/schedule/{first.pk}/"', html)
+        self.assertIn(f'title="Escalation policy of {first.name}" src="/policy/{first.pk}/"', html)
+
+    def test_the_address_picks_the_team_and_marks_it(self):
+        html = self.console(f"/console/?tab=policies&team={self.team.pk}")
+        self.assertIn(f'src="/policy/{self.team.pk}/"', html)
+        self.assertIn(f'<a href="?tab=policies&amp;team={self.team.pk}" class="console-team is-on" aria-current="true">Plumbing</a>', html)
+        self.assertIn(f'<a href="?tab=policies&amp;team={self.other.pk}" class="console-team">Electrical</a>', html)
+
+    def test_a_team_that_does_not_exist_or_was_removed_falls_back_to_the_first(self):
+        self.other.is_active = False
+        self.other.save()
+        for wanted in ("999999", "abc", str(self.other.pk), ""):
+            self.assertIn(f'src="/schedule/{self.team.pk}/"', self.console(f"/console/?tab=schedules&team={wanted}"), wanted)
+
+    def test_with_no_team_the_tabs_say_so(self):
+        Team.objects.update(is_active=False)
+        html = self.console("/console/?tab=schedules")
+        self.assertIn("No teams yet. Add one on the Teams tab.", html)
+        self.assertNotIn("<iframe", html)
+
+    def test_the_two_editors_may_be_shown_in_a_frame_of_this_site_and_other_pages_may_not(self):
+        for address in (f"/schedule/{self.team.pk}/", f"/policy/{self.team.pk}/"):
+            self.assertEqual(self.client.get(address)["X-Frame-Options"], "SAMEORIGIN", address)
+        self.assertEqual(self.client.get("/console/")["X-Frame-Options"], "DENY")
+
+    def test_inside_the_frame_the_page_leaves_out_the_navigation(self):
+        address = f"/schedule/{self.team.pk}/"
+        self.assertContains(self.client.get(address, headers={"Sec-Fetch-Dest": "iframe"}), 'class="base-body is-embedded"')
+        self.assertContains(self.client.get(address), 'class="base-body"')
+        self.assertContains(self.client.get(address, headers={"Sec-Fetch-Dest": "document"}), 'class="base-body"')
+
+    def test_the_administrator_saves_a_shift_from_inside_the_frame(self):
+        this_hour = timezone.localtime(timezone.now()).replace(minute=0, second=0, microsecond=0)
+        response = self.client.post(f"/schedule/{self.team.pk}/", {
+            "solver": self.ann.pk, **parts("starts_at", this_hour), **parts("ends_at", this_hour + timedelta(hours=8)),
+        }, headers={"Sec-Fetch-Dest": "iframe"}, follow=True)
+        self.assertContains(response, "Shift added")
+        self.assertContains(response, "is-embedded")
+        self.assertEqual(Shift.objects.get().created_by, self.admin)

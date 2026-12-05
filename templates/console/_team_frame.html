@@ -1,0 +1,11 @@
+{# One team's schedule or escalation policy inside the console. The frame holds the same editor a team lead uses. #}
+{% if chosen_team %}
+  <nav class="console-teams" aria-label="Team">
+    {% for row in teams %}
+      <a href="?tab={{ tab }}&amp;team={{ row.team.pk }}" class="console-team{% if row.team.pk == chosen_team.pk %} is-on{% endif %}"{% if row.team.pk == chosen_team.pk %} aria-current="true"{% endif %}>{{ row.team.name }}</a>
+    {% endfor %}
+  </nav>
+  <iframe class="console-frame" title="{{ what }} of {{ chosen_team.name }}" src="{% url address chosen_team.pk %}" loading="lazy"></iframe>
+{% else %}
+  <p class="muted">No teams yet. Add one on the Teams tab.</p>
+{% endif %}

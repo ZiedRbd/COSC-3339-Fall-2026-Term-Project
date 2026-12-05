@@ -529,6 +529,32 @@ def reassign(incident: Incident, new_solver: User | None, by: User) -> str | Non
     return None
 
 
+def take_over(incident: Incident, solver: User) -> str | None:
+    """
+    A solver on the ticket's team takes a ticket whose escalation ran
+    out and that nobody holds. Before this only the team lead could hand
+    such a ticket out. The solver needs room for it: somebody already
+    holding MAX_ACTIVE_TICKETS is refused. Returns the reason it was
+    refused, or None when it worked.
+    """
+    team = incident.assigned_team
+    if incident.status != "open" or incident.assigned_to_id is not None or not incident.is_unassigned_after_escalation:
+        return "Only a ticket that nobody holds after its escalation ran out can be taken"
+    if team is None:
+        return "No team handles this ticket, so nobody can take it"
+    on_the_team = is_lead(solver, team) or TeamMember.objects.filter(user=solver, team=team).exists()
+    if solver.role != "solver" or not solver.is_active or not on_the_team:
+        return f"Only a solver on {team.name} can take this ticket"
+    held = active_ticket_count(solver)
+    if held >= MAX_ACTIVE_TICKETS:
+        return f"You already hold {_tickets(held)}, which is the most a solver can hold"
+    incident.is_unassigned_after_escalation = False
+    _hand_to(incident, solver, solver, "reassignment",
+             f"{_full_name(solver)} took this ticket after its escalation ran out",
+             "assigned", "is yours now, because you took it")
+    return None
+
+
 def ensure_policy(team: Team) -> None:
     """
     Every team has a policy. A team that has none gets the default one:

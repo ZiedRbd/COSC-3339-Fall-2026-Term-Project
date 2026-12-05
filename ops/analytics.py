@@ -36,7 +36,7 @@ from django.db.models import Count, Min, Q, QuerySet
 from django.utils import timezone
 
 from .json_settings import SETTINGS
-from .models import Incident, IncidentUpdate, User
+from .models import Incident, IncidentUpdate, PhotoReading, User
 
 # How many rows a top list shows
 TOP_LIST_LENGTH = SETTINGS["analytics"]["rows_in_a_top_list"]
@@ -251,6 +251,15 @@ def overrides(period: Period) -> dict[str, int]:
         in_period=_count(period), all_time=Count("pk"))
 
 
+def filed_with_a_photo(period: Period) -> dict[str, int]:
+    """
+    How many tickets were filed with a photo, with Snap and Report, in
+    the period and for all time. A removed ticket is not counted.
+    """
+    return PhotoReading.objects.filter(incident__is_deleted=False).aggregate(
+        in_period=Count("pk", filter=period.within("incident__created_at")), all_time=Count("pk"))
+
+
 def _rows(counts: list[dict[str, Any]], which: str, limit: int | None, keep_empty: bool) -> dict[str, Any]:
     """
     One list of bars. A ranked list puts the largest count first, names
@@ -418,6 +427,7 @@ def everything(now: datetime | None = None, chosen: str | None = None) -> dict[s
         "totals": totals(period),
         "response_times": times,
         "overrides": overrides(period),
+        "filed_with_a_photo": filed_with_a_photo(period),
         "escalations": escalations(period),
         "severity": tickets_by_severity(period),
         "top_services": top_services(period),

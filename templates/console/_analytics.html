@@ -80,6 +80,12 @@
       <dd class="tile-note">Left out of both times and the top responders</dd>
       {% if not period.is_all_time %}<dd class="tile-compare">All time: {{ analytics.overrides.all_time }}</dd>{% endif %}
     </div>
+    <div class="analytics-tile tile-photos">
+      <dt>Filed with a photo</dt>
+      <dd class="tile-value"><span class="tile-number">{{ analytics.filed_with_a_photo.in_period }}</span></dd>
+      <dd class="tile-note">Tickets a reporter filed with Snap and Report</dd>
+      {% if not period.is_all_time %}<dd class="tile-compare">All time: {{ analytics.filed_with_a_photo.all_time }}</dd>{% endif %}
+    </div>
   </dl>
 
   <div class="analytics-blocks">

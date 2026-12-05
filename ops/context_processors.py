@@ -24,3 +24,13 @@ def outages(request: HttpRequest) -> dict[str, Any]:
 def site_settings(request: HttpRequest) -> dict[str, Any]:
     """The settings from config/settings.json, so a page shows the same limits the server enforces."""
     return {"site_settings": SETTINGS, "profile_picture_formats_in_words": picture_format_names()}
+
+
+def embedded(request: HttpRequest) -> dict[str, bool]:
+    """
+    True when the page is being shown inside a frame of another page of
+    the site, as the schedule and the policy editors are inside the
+    administrator console. The browser says so itself with every
+    request a frame makes, and the page then leaves out the navigation.
+    """
+    return {"embedded": request.headers.get("Sec-Fetch-Dest") == "iframe"}
