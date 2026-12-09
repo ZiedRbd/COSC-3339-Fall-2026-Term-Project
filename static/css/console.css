@@ -439,3 +439,105 @@ a.analytics-step:focus-visible,
 .console-team:hover { background: var(--blue-tint); }
 .console-team.is-on { background: var(--navy); color: #ffffff; }
 .console-frame { display: block; width: 100%; height: 78vh; border: 1px solid var(--rule); border-radius: 10px; background: var(--sheet); }
+
+/* ---------- The charts that charts.js draws ----------
+   The script reads the lists above and draws over them. With Show charts
+   unticked, or with no script, the lists are what the page shows. */
+.analytics-block { box-shadow: 0 1px 2px rgba(26, 28, 79, 0.06); transition: box-shadow 0.2s ease, transform 0.2s ease; }
+.analytics-block:hover { box-shadow: 0 10px 26px rgba(26, 28, 79, 0.12); }
+
+/* Tickets filed over time */
+.line-chart { position: relative; margin: 4px 0 2px; }
+.line-chart svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.line-grid { stroke: var(--rule-soft); stroke-width: 1; stroke-dasharray: 3 5; }
+.line-floor { stroke: var(--rule); stroke-width: 1.5; }
+.line-scale,
+.line-day { font: 600 12px var(--font); fill: var(--muted); font-variant-numeric: tabular-nums; }
+.line-day.is-ahead { fill: var(--rule); }
+.line-stroke { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.line-dot { fill: #ffffff; stroke-width: 2; }
+.line-peak { font: 800 14px var(--font); fill: var(--ink); }
+.line-marker { stroke: var(--navy); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0; transition: opacity 0.12s ease; }
+.line-lit { stroke: #ffffff; stroke-width: 3; opacity: 0; transition: opacity 0.12s ease; }
+svg.is-reading .line-marker,
+svg.is-reading .line-lit { opacity: 1; }
+.line-reading {
+    position: absolute;
+    z-index: 3;
+    padding: 6px 11px;
+    border-radius: 6px;
+    background: var(--navy-dark);
+    color: #ffffff;
+    font-size: 14px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, -100%);
+    box-shadow: 0 6px 16px rgba(18, 18, 56, 0.28);
+    transition: opacity 0.12s ease, left 0.08s ease, top 0.08s ease;
+}
+.line-reading.is-shown { opacity: 1; }
+.line-reading strong { font-size: 16px; }
+/* The list the chart was read from is kept for a screen reader */
+.analytics:has(#analytics-charts:checked) .has-line-chart .columns {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* Tickets by severity */
+.analytics:has(#analytics-charts:checked) .block-severity.has-ring-chart {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    column-gap: 26px;
+    align-items: center;
+}
+.has-ring-chart > h3 { grid-column: 1 / -1; }
+.ring-chart svg { display: block; }
+.ring-track { fill: none; stroke: var(--rule-soft); stroke-width: 26; }
+.ring-arc { fill: none; stroke-width: 26; transition: stroke-width 0.15s ease, opacity 0.15s ease; }
+.is-picking .ring-arc { opacity: 0.32; }
+.is-picking .ring-arc.is-picked { opacity: 1; stroke-width: 32; }
+.bar-row.is-picked { background: color-mix(in srgb, var(--bar) 12%, #ffffff); }
+.ring-total { font: 800 40px var(--font); fill: var(--ink); font-variant-numeric: tabular-nums; }
+.ring-word { font: 600 14px var(--font); fill: var(--muted); }
+@media (max-width: 760px) {
+    .analytics:has(#analytics-charts:checked) .block-severity.has-ring-chart { grid-template-columns: 1fr; justify-items: center; }
+    .has-ring-chart .bar-list { width: 100%; }
+}
+
+/* The best responder is first, and the list says which place each one holds */
+.block-responders .bar-list { counter-reset: place; }
+.block-responders .bar-name::before {
+    counter-increment: place;
+    content: counter(place);
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--bar) 16%, #ffffff);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 800;
+}
+.block-responders .bar-row:first-child .bar-name::before { background: var(--gold); }
+
+/* The tiles arrive one after the other */
+@keyframes tile-arrives {
+    from { opacity: 0; transform: translateY(12px); }
+}
+.analytics-tile { animation: tile-arrives 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.analytics-tile:nth-child(2) { animation-delay: 0.05s; }
+.analytics-tile:nth-child(3) { animation-delay: 0.1s; }
+.analytics-tile:nth-child(4) { animation-delay: 0.15s; }
+.analytics-tile:nth-child(5) { animation-delay: 0.2s; }
+.analytics-tile:nth-child(6) { animation-delay: 0.25s; }
+.analytics-tile:nth-child(7) { animation-delay: 0.3s; }
+
+.analytics:has(#analytics-charts:not(:checked)) .line-chart,
+.analytics:has(#analytics-charts:not(:checked)) .ring-chart { display: none; }
