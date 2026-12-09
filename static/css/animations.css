@@ -1,7 +1,8 @@
 /* ---------- Motion ----------
-   Things move only in answer to something the person did, with one
-   exception: the bell swings once when there is something unread,
-   because that is the one thing on a page that asks to be looked at. */
+   The bell swings once when there is something unread, a popup arrives
+   when asked for, and a press is felt. How pages arrive and how controls
+   answer the pointer is in motion.css. The last rule here turns all of
+   it off for a person who asked their device for less motion. */
 
 @keyframes bell-swing {
     0%, 100% { transform: rotate(0); }
